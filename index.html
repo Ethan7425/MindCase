@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mindcase</title>
+    <meta name="description" content="A daily case of memory and observation games. Same case for everyone; compare with friends." />
+    <link rel="stylesheet" href="css/style.css" />
+    <script type="module" src="js/app.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#/" aria-label="Mindcase, home">
+        <span class="brand-the" aria-hidden="true">the</span>
+        <span class="brand-name" aria-hidden="true">MINDCASE</span>
+      </a>
+      <nav aria-label="Main">
+        <a href="#/" data-nav="home">Cases</a>
+        <a href="#/how" data-nav="how">How to play</a>
+        <a href="#/profile" data-nav="profile">Record</a>
+        <a href="#/settings" data-nav="settings">Settings</a>
+      </nav>
+    </header>
+    <main id="view" tabindex="-1"></main>
+
+    <!-- Shown only if the app fails to start (see the script below). -->
+    <section id="boot-error" class="panel boot-error" hidden>
+      <h2>The file won't open</h2>
+      <p id="boot-reason"></p>
+      <ol>
+        <li>Double-click <code>start.command</code> in the Mindcase folder, <em>or</em></li>
+        <li>In a terminal: <code>cd</code> into the folder, run <code>python3 -m http.server</code>, then open <a href="http://localhost:8000">http://localhost:8000</a>.</li>
+      </ol>
+    </section>
+    <noscript><p class="panel">Mindcase needs JavaScript.</p></noscript>
+
+    <!-- A classic (non-module) script still runs from file://, so it can explain
+         why the module app didn't start. app.js sets data-ready on <html>. -->
+    <script>
+      setTimeout(function () {
+        if (document.documentElement.dataset.ready) return;
+        var box = document.getElementById('boot-error');
+        var reason = document.getElementById('boot-reason');
+        reason.textContent =
+          location.protocol === 'file:'
+            ? 'You opened index.html directly from disk. Browsers block JavaScript modules on file:// pages, so the app cannot load. Serve the folder instead:'
+            : 'The app scripts did not load. Check the browser console for an error, and make sure the whole folder is being served:';
+        box.hidden = false;
+      }, 1500);
+    </script>
+  </body>
+</html>

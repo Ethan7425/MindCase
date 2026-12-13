@@ -1,0 +1,17 @@
+// Game registry. To add a game: create js/games/<yourGame>.js that follows
+// the game contract (see README), import it here, and add it to the array.
+// The order here is the order of the case files on the home page.
+
+import digitSpan from './digitSpan.js';
+import gridSequence from './gridSequence.js';
+import sceneChange from './sceneChange.js';
+import cardCount from './cardCount.js';
+import witness from './witness.js';
+import lineup from './lineup.js';
+
+export const games = [digitSpan, gridSequence, sceneChange, cardCount, witness, lineup];
+
+export const getGame = (id) => games.find((g) => g.id === id) ?? null;
+
+/** "004" for the fourth registered game. */
+export const caseNumber = (game) => String(games.indexOf(game) + 1).padStart(3, '0');

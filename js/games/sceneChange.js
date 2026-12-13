@@ -1,0 +1,225 @@
+// Scene Change: study a scene, then spot what changed after a blank screen.
+//
+// The file has two halves:
+//   1. Pure helpers (no DOM): scene generation, applying changes, scoring.
+//      They are exported so tests can import them directly.
+//   2. The game object, which only draws and collects input.
+
+import { el, svg, sleep, pick, range, shuffle, collectMarks } from '../lib/ui.js';
+import { scoreMarks, meanScore } from '../lib/marks.js';
+import { random } from '../lib/random.js';
+
+export const SHAPES = ['circle', 'square', 'triangle'];
+export const COLOR_COUNT = 6; // colours are CSS variables --shape-0 … --shape-5
+export const CHANGE_TYPES = ['added', 'removed', 'moved', 'recolored'];
+const FEEDBACK_MS = 1400;
+
+// ---------------------------------------------------------------------------
+// 1. Pure logic
+// ---------------------------------------------------------------------------
+
+const randomColor = () => Math.floor(random() * COLOR_COUNT);
+
+/** Largest object count that still leaves room for every change. */
+export function maxObjects(cellCount, changes) {
+  return Math.max(1, cellCount - changes - 1);
+}
+
+/** A scene is an array of { cell, shape, color } on distinct cells. */
+export function generateScene(cellCount, objectCount) {
+  const count = Math.min(objectCount, cellCount);
+  return shuffle(range(cellCount))
+    .slice(0, count)
+    .map((cell) => ({ cell, shape: pick(SHAPES), color: randomColor() }));
+}
+
+/**
+ * Apply up to `changeCount` random changes of the allowed `types`.
+ * No cell is touched by more than one change.
+ * Returns { scene, changes: [{ type, cells }], expected: Set<cell> }.
+ * The input scene is not modified.
+ */
+export function applyChanges(scene, cellCount, changeCount, types = CHANGE_TYPES) {
+  const allowed = types.length ? types : CHANGE_TYPES;
+  const objects = scene.map((o) => ({ ...o }));
+  const used = new Set(); // cells already involved in a change
+  const changes = [];
+
+  const occupied = () => new Set(objects.map((o) => o.cell));
+  const freeEmptyCells = () => {
+    const occ = occupied();
+    return range(cellCount).filter((c) => !occ.has(c) && !used.has(c));
+  };
+  // Only objects that were in the original scene and not yet changed.
+  const freeObjects = () => objects.filter((o) => !used.has(o.cell));
+
+  for (let i = 0; i < changeCount; i++) {
+    // Try the allowed types in random order; skip ones that aren't possible.
+    let applied = false;
+    for (const type of shuffle(allowed)) {
+      const empty = freeEmptyCells();
+      const movable = freeObjects();
+      if (type === 'added' && empty.length) {
+        const cell = pick(empty);
+        objects.push({ cell, shape: pick(SHAPES), color: randomColor() });
+        used.add(cell);
+        changes.push({ type, cells: [cell] });
+      } else if (type === 'removed' && movable.length) {
+        const obj = pick(movable);
+        objects.splice(objects.indexOf(obj), 1);
+        used.add(obj.cell);
+        changes.push({ type, cells: [obj.cell] });
+      } else if (type === 'moved' && movable.length && empty.length) {
+        const obj = pick(movable);
+        const from = obj.cell;
+        const to = pick(empty);
+        obj.cell = to;
+        used.add(from).add(to);
+        changes.push({ type, cells: [from, to] });
+      } else if (type === 'recolored' && movable.length) {
+        const obj = pick(movable);
+        // Always a different colour: shift by 1..COLOR_COUNT-1.
+        obj.color = (obj.color + 1 + Math.floor(random() * (COLOR_COUNT - 1))) % COLOR_COUNT;
+        used.add(obj.cell);
+        changes.push({ type, cells: [obj.cell] });
+      } else {
+        continue;
+      }
+      applied = true;
+      break;
+    }
+    if (!applied) break; // no room for any further change
+  }
+
+  const expected = new Set(changes.flatMap((c) => c.cells));
+  return { scene: objects, changes, expected };
+}
+
+// ---------------------------------------------------------------------------
+// 2. The game (DOM)
+// ---------------------------------------------------------------------------
+
+export default {
+  id: 'scene-change',
+  name: 'Scene Change',
+  category: 'Observation',
+  description: 'Study a scene, wait through the blank, then mark every cell that changed.',
+  instructions: [
+    'Study the board. It goes dark, then comes back with a few changes.',
+    'Objects can appear, vanish, move or change colour. A move changes two cells.',
+    'Mark every changed cell and press Done. False alarms cost you.',
+  ],
+  scoreUnit: '%',
+  settings: [
+    { key: 'rounds', label: 'Rounds', type: 'number', default: 5, min: 1, max: 20, step: 1 },
+    { key: 'gridSize', label: 'Grid size (n×n)', type: 'number', default: 5, min: 3, max: 8, step: 1 },
+    { key: 'objects', label: 'Objects', type: 'number', default: 8, min: 1, max: 60, step: 1 },
+    { key: 'changes', label: 'Changes per round', type: 'number', default: 2, min: 1, max: 6, step: 1 },
+    { key: 'displayMs', label: 'Study time (ms)', type: 'number', default: 4000, min: 500, max: 20000, step: 100 },
+    { key: 'blankMs', label: 'Blank time (ms)', type: 'number', default: 2000, min: 0, max: 10000, step: 100 },
+    { key: 'allowAdded', label: 'Allow added objects', type: 'toggle', default: true },
+    { key: 'allowRemoved', label: 'Allow removed objects', type: 'toggle', default: true },
+    { key: 'allowMoved', label: 'Allow moved objects', type: 'toggle', default: true },
+    { key: 'allowRecolored', label: 'Allow recoloured objects', type: 'toggle', default: true },
+  ],
+
+  async run(settings, host) {
+    const n = settings.gridSize;
+    const cellCount = n * n;
+    const objectCount = Math.min(settings.objects, maxObjects(cellCount, settings.changes));
+    const types = [
+      settings.allowAdded && 'added',
+      settings.allowRemoved && 'removed',
+      settings.allowMoved && 'moved',
+      settings.allowRecolored && 'recolored',
+    ].filter(Boolean);
+
+    const status = el('p', { class: 'game-status', 'aria-live': 'polite' });
+    const cells = range(cellCount).map((i) =>
+      el('button', {
+        class: 'cell',
+        type: 'button',
+        disabled: true,
+        'aria-label': `Cell ${Math.floor(i / n) + 1}-${(i % n) + 1}`,
+      })
+    );
+    const grid = el('div', { class: 'grid scene', style: { '--n': n } }, cells);
+    const done = el('button', { class: 'btn', type: 'button', hidden: true }, 'Done');
+    host.replaceChildren(el('div', { class: 'game scene-change' }, status, grid, el('div', { class: 'actions' }, done)));
+
+    const gone = () => !host.isConnected;
+    const roundScores = [];
+    let totalHits = 0;
+    let totalFalse = 0;
+
+    for (let round = 1; round <= settings.rounds; round++) {
+      const before = generateScene(cellCount, objectCount);
+      const { scene: after, expected } = applyChanges(before, cellCount, settings.changes, types);
+
+      // Study
+      grid.classList.remove('blank');
+      drawScene(cells, before);
+      status.textContent = `Round ${round} of ${settings.rounds}. Study the scene.`;
+      await sleep(settings.displayMs);
+      if (gone()) break;
+
+      // Blank
+      grid.classList.add('blank');
+      drawScene(cells, []);
+      status.textContent = '…';
+      await sleep(settings.blankMs);
+      if (gone()) break;
+
+      // Mark changes
+      grid.classList.remove('blank');
+      drawScene(cells, after);
+      status.textContent = 'Tap every cell that changed, then press Done.';
+      const marked = await collectMarks(cells, done);
+
+      const r = scoreMarks(marked, expected);
+      roundScores.push(r.score);
+      totalHits += r.hits;
+      totalFalse += r.falsePositives;
+
+      showFeedback(cells, marked, expected);
+      status.textContent = `Caught ${r.hits} of ${expected.size}` + (r.falsePositives ? `, ${r.falsePositives} false alarm(s).` : '.');
+      await sleep(FEEDBACK_MS);
+      if (gone()) break;
+    }
+
+    return {
+      score: meanScore(roundScores),
+      metrics: { rounds: roundScores.length, hits: totalHits, falsePositives: totalFalse },
+    };
+  },
+};
+
+function drawScene(cells, scene) {
+  cells.forEach((c) => {
+    c.className = 'cell';
+    c.replaceChildren();
+  });
+  for (const obj of scene) cells[obj.cell].append(shapeSvg(obj));
+}
+
+const SHAPE_PARTS = {
+  circle: () => svg('circle', { cx: 50, cy: 50, r: 36 }),
+  square: () => svg('rect', { x: 16, y: 16, width: 68, height: 68 }),
+  triangle: () => svg('polygon', { points: '50,12 88,84 12,84' }),
+};
+
+function shapeSvg({ shape, color }) {
+  return svg(
+    'svg',
+    { viewBox: '0 0 100 100', class: `shape shape-${color}`, 'aria-hidden': 'true' },
+    SHAPE_PARTS[shape]()
+  );
+}
+
+function showFeedback(cells, marked, expected) {
+  cells.forEach((c, i) => {
+    if (marked.has(i) && expected.has(i)) c.classList.add('fb-hit');
+    else if (expected.has(i)) c.classList.add('fb-miss');
+    else if (marked.has(i)) c.classList.add('fb-false');
+  });
+}

@@ -1,0 +1,316 @@
+// Play flow, shared by the three ways of opening a file:
+//   practice   #/play/<id>          your own settings, play as often as you like
+//   daily      #/daily/<id>         today's seed, standard settings, one attempt
+//   challenge  #/challenge/<code>   a friend's seed and score, standard settings
+// Each goes brief -> game (in a stage, with Quit) -> result.
+// A session is saved only if the stage is still in the document when the
+// game's run() resolves; quitting or navigating away detaches it.
+
+import { el } from '../lib/ui.js';
+import { smiley } from '../lib/smiley.js';
+import { useSeed, newSeed } from '../lib/random.js';
+import { games, getGame, caseNumber } from '../games/index.js';
+import { currentSettings, defaultSettings } from '../lib/settings.js';
+import { dayKey, dayNumber, dailyGameIds, dailySeed, dailyResults } from '../lib/daily.js';
+import { formatScore, points, resultText, encodeChallenge, decodeChallenge, challengeLink } from '../lib/share.js';
+import { shareSheet } from '../lib/shareSheet.js';
+import { addSession, bestScore, getProfile, getSessions } from '../storage.js';
+
+// ---- Entry points (one per route) -------------------------------------------
+
+export function render(view, [gameId]) {
+  const game = getGame(gameId);
+  if (!game) return location.replace('#/');
+  showBrief(view, game, practiceMode(game));
+}
+
+export function renderDaily(view, [gameId]) {
+  const day = dayKey();
+  const ids = dailyGameIds(day, games.map((g) => g.id));
+  const game = getGame(gameId);
+  if (!game || !ids.includes(gameId)) return location.replace('#/');
+  showBrief(view, game, {
+    kind: 'daily',
+    day,
+    seed: dailySeed(day, game.id),
+    settings: defaultSettings(game),
+    label: `Daily Case No. ${dayNumber(day)} · File ${ids.indexOf(game.id) + 1} of ${ids.length}`,
+  });
+}
+
+export function renderChallenge(view, [code]) {
+  const challenge = decodeChallenge(code);
+  const game = challenge && getGame(challenge.gameId);
+  if (!game) return showBadChallenge(view);
+  showBrief(view, game, {
+    kind: 'challenge',
+    seed: challenge.seed,
+    rival: { name: challenge.name, score: challenge.score },
+    settings: defaultSettings(game),
+    label: `Challenge from ${challenge.name}`,
+  });
+}
+
+// Practice reads settings fresh at every start, and gets a new seed each
+// time so that any result can be turned into a challenge.
+function practiceMode(game) {
+  return {
+    kind: 'practice',
+    get settings() {
+      return currentSettings(game);
+    },
+    seed: null,
+    label: `Case No. ${caseNumber(game)}${game.category ? ` · ${game.category}` : ''}`,
+  };
+}
+
+// ---- Brief --------------------------------------------------------------------
+
+// "falsePositives" -> "false positives"
+const humanize = (key) => key.replace(/([A-Z])/g, ' $1').toLowerCase();
+const fileLabel = (text) => el('p', { class: 'file-label mono' }, text);
+
+function showBrief(view, game, mode) {
+  const settings = mode.settings;
+  const best = bestScore(game.id);
+  const closedToday = mode.kind === 'daily' ? dailyResults(getSessions(), mode.day)[game.id] : null;
+  const start = el('button', { class: 'btn', type: 'button', onclick: () => runGame(view, game, mode) }, 'Start');
+
+  const note = {
+    practice: null,
+    daily: el('p', { class: 'mode-note' }, 'Everyone gets this exact file today. Standard settings, one attempt: your first finished run is the one that counts.'),
+    challenge: el(
+      'p',
+      { class: 'mode-note' },
+      el('strong', {}, mode.rival?.name),
+      ` scored ${formatScore(game, mode.rival?.score)} on this exact case. Same settings for you. Beat it.`
+    ),
+  }[mode.kind];
+
+  const actions = closedToday
+    ? el(
+        'div',
+        { class: 'actions' },
+        el('p', { class: 'done-line' }, `Closed today with ${formatScore(game, closedToday.score)}.`),
+        el('a', { class: 'btn', href: `#/play/${game.id}` }, 'Practise it'),
+        el('a', { class: 'link', href: '#/daily' }, 'Today’s report')
+      )
+    : el(
+        'div',
+        { class: 'actions' },
+        start,
+        mode.kind === 'practice' ? el('a', { class: 'link', href: `#/settings/${game.id}` }, 'Edit settings') : null
+      );
+
+  view.replaceChildren(
+    el(
+      'section',
+      { class: 'panel brief' },
+      fileLabel(mode.label),
+      el('h1', {}, game.name),
+      el('p', { class: 'lede' }, game.description),
+      note,
+      game.instructions?.length ? el('ol', { class: 'procedure' }, game.instructions.map((line) => el('li', {}, line))) : null,
+      el(
+        'details',
+        { class: 'current-settings' },
+        el('summary', {}, mode.kind === 'practice' ? 'Current settings' : 'Standard settings'),
+        el('dl', {}, (game.settings ?? []).map((field) => [el('dt', {}, field.label), el('dd', { class: 'mono' }, describe(field, settings[field.key]))]))
+      ),
+      el(
+        'div',
+        { class: 'brief-foot' },
+        actions,
+        el('p', { class: 'best-line' }, el('span', { class: 'label' }, 'Personal best'), el('span', { class: 'num' }, formatScore(game, best)))
+      )
+    )
+  );
+  if (!closedToday) start.focus();
+}
+
+// Readable value of a setting for the brief.
+function describe(field, value) {
+  if (field.type === 'toggle') return value ? 'On' : 'Off';
+  if (field.type === 'select') return field.options.find((o) => o.value === value)?.label ?? String(value);
+  return String(value);
+}
+
+function showBadChallenge(view) {
+  view.replaceChildren(
+    el(
+      'section',
+      { class: 'panel brief' },
+      fileLabel('Challenge'),
+      el('h1', {}, 'That code doesn’t open anything.'),
+      el('p', { class: 'lede' }, 'Check it was copied whole, from the first letter to the name at the end. It looks like digit-span~kf12az~9~Sam.'),
+      el('div', { class: 'actions' }, el('a', { class: 'btn', href: '#/' }, 'Back to cases'))
+    )
+  );
+}
+
+// ---- Run ----------------------------------------------------------------------
+
+async function runGame(view, game, mode) {
+  const settings = mode.settings; // practice re-reads storage here
+  const seed = mode.seed ?? newSeed();
+  const host = el('div', { class: 'stage-host' });
+  const stage = el(
+    'section',
+    { class: 'panel stage', 'aria-label': `${game.name} in progress` },
+    el(
+      'header',
+      { class: 'stage-bar' },
+      el('h1', { class: 'stage-title' }, game.name),
+      el('button', { class: 'link', type: 'button', onclick: () => showBrief(view, game, mode) }, 'Quit')
+    ),
+    host
+  );
+  view.replaceChildren(stage);
+
+  let result;
+  const release = useSeed(seed);
+  try {
+    result = await game.run(settings, host);
+  } catch (err) {
+    console.error(`[play] ${game.id} crashed`, err);
+    if (stage.isConnected) showBrief(view, game, mode);
+    return;
+  } finally {
+    release();
+  }
+
+  if (!stage.isConnected) return; // quit or navigated away: save nothing
+
+  const previousBest = bestScore(game.id);
+  const session = {
+    gameId: game.id,
+    at: Date.now(),
+    mode: mode.kind,
+    seed,
+    settings,
+    score: result.score,
+    metrics: result.metrics ?? {},
+  };
+  if (mode.kind === 'daily') session.day = mode.day;
+  if (mode.kind === 'challenge') session.rival = mode.rival;
+  const saved = addSession(session);
+  showResult(view, game, mode, session, previousBest, saved);
+}
+
+// ---- Result -------------------------------------------------------------------
+
+function showResult(view, game, mode, session, previousBest, saved) {
+  const { score } = session;
+  const isRecord = score > 0 && (previousBest === null || score > previousBest);
+  const facts = Object.entries(session.metrics).filter(([, v]) => typeof v === 'number');
+  const name = (getProfile().name ?? '').trim();
+
+  view.replaceChildren(
+    el(
+      'section',
+      { class: 'panel result' },
+      smiley('result-smiley'),
+      fileLabel(mode.label),
+      el('p', { class: 'stamp' }, 'Case closed'),
+      el('h1', {}, game.name),
+      el(
+        'p',
+        { class: 'big-score' },
+        el('span', { class: 'num' }, String(score)),
+        el('span', { class: 'unit' }, game.scoreUnit),
+        isRecord ? el('span', { class: 'badge' }, 'New record') : null
+      ),
+      facts.length
+        ? el('p', { class: 'facts mono' }, facts.map(([k, v], i) => [i ? el('span', { class: 'sep' }, ' · ') : null, `${humanize(k)} ${v}`]))
+        : null,
+      mode.kind === 'challenge' ? versus(game, score, name, mode.rival) : null,
+      el('p', { class: 'best-line' }, el('span', { class: 'label' }, 'Personal best'), el('span', { class: 'num' }, formatScore(game, bestScore(game.id)))),
+      saved ? null : el('p', { class: 'warn' }, 'This session could not be saved (browser storage is full or disabled).'),
+      mode.kind === 'daily' ? dailyNext(mode.day) : replayActions(view, game, mode)
+    ),
+    mode.kind === 'daily' ? null : singleShare(game, mode, session, name)
+  );
+  view.querySelector('.result .btn')?.focus();
+}
+
+function replayActions(view, game, mode) {
+  const again = mode.kind === 'challenge' ? practiceMode(game) : mode;
+  return el(
+    'div',
+    { class: 'actions' },
+    el('button', { class: 'btn', type: 'button', onclick: () => runGame(view, game, again) }, mode.kind === 'challenge' ? 'Practise this file' : 'Play again'),
+    el('a', { class: 'link', href: '#/' }, 'Back to cases')
+  );
+}
+
+// Head-to-head line for a challenge.
+function versus(game, score, name, rival) {
+  const verdict = score > rival.score ? 'You win.' : score < rival.score ? `${rival.name} wins.` : 'Dead heat.';
+  const row = (who, s, mine) =>
+    el(
+      'li',
+      { class: mine ? 'mine' : null },
+      el('span', { class: 'who' }, who),
+      el('span', { class: 'meter', style: { '--fill': `${points(game, s)}%` } }),
+      el('span', { class: 'mono' }, formatScore(game, s))
+    );
+  return el(
+    'div',
+    { class: 'versus' },
+    el('p', { class: 'verdict' }, verdict),
+    el('ul', {}, row(rival.name, rival.score, false), row(name || 'You', score, true))
+  );
+}
+
+// After a daily file: what's left today, or the way to today's report.
+function dailyNext(day) {
+  const ids = dailyGameIds(day, games.map((g) => g.id));
+  const done = dailyResults(getSessions(), day);
+  const nextId = ids.find((id) => !(id in done));
+  const next = nextId && getGame(nextId);
+  return el(
+    'div',
+    { class: 'actions' },
+    next
+      ? el('a', { class: 'btn', href: `#/daily/${next.id}` }, `Next file: ${next.name}`)
+      : el('a', { class: 'btn', href: '#/daily' }, 'See and share today’s report'),
+    el('a', { class: 'link', href: '#/' }, 'Back to cases'),
+    el('p', { class: 'done-line' }, `${Object.keys(done).length} of ${ids.length} files closed today.`)
+  );
+}
+
+// Share panel for practice and challenge results. Challenges only make sense
+// on standard settings, because the code doesn't carry custom ones.
+function singleShare(game, mode, session, name) {
+  const standard = JSON.stringify(session.settings) === JSON.stringify(defaultSettings(game));
+  const code = standard ? encodeChallenge({ gameId: game.id, seed: session.seed, score: session.score, name }) : null;
+  const link = code ? challengeLink(code, location.origin + location.pathname) : null;
+  const rival = mode.kind === 'challenge' ? mode.rival : null;
+  const rows = [
+    ...(rival ? [{ label: rival.name, value: formatScore(game, rival.score), points: points(game, rival.score) }] : []),
+    { label: name || 'Me', value: formatScore(game, session.score), points: points(game, session.score) },
+  ];
+  const sheet = shareSheet({
+    card: {
+      tab: `Case No. ${caseNumber(game)}`,
+      title: game.name,
+      subtitle: rival ? `A challenge from ${rival.name}` : game.category ?? '',
+      rows,
+      total: { num: String(session.score), unit: game.scoreUnit === '%' ? 'percent' : game.scoreUnit },
+      stamp: rival ? (session.score > rival.score ? 'Outsmarted' : session.score < rival.score ? 'Beaten' : 'Dead heat') : 'Case closed',
+      footer: code ? `Same case for you: ${code}` : 'mindcase',
+    },
+    text: resultText({ game, score: session.score, name, rival, link }),
+    filename: `mindcase-${game.id}-${session.score}.png`,
+    challenge: code ? { code, link } : null,
+  });
+  if (code && !name) {
+    sheet.querySelector('.challenge-box')?.append(
+      el('p', { class: 'hint' }, 'Friends will see “A friend” as the sender. ', el('a', { href: '#/profile' }, 'Add your name'), ' on the Record page.')
+    );
+  }
+  if (!standard) {
+    sheet.append(el('p', { class: 'hint' }, 'Your settings are customised, so friends can see this result but can’t replay it. Challenges use the standard settings.'));
+  }
+  return el('div', { class: 'panel share-panel' }, sheet);
+}

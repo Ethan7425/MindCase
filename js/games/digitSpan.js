@@ -1,0 +1,128 @@
+// Digit Span: watch digits one at a time, type them back (optionally reversed).
+
+import { el, sleep, pick, range } from '../lib/ui.js';
+import { createStaircase } from '../lib/staircase.js';
+
+const DIGIT_SETS = {
+  '0-9': range(10).map(String),
+  '0-1': ['0', '1'],
+};
+const GAP_MS = 250; // blank between digits so repeats are visible
+const FEEDBACK_MS = 1000;
+
+export default {
+  id: 'digit-span',
+  name: 'Digit Span',
+  category: 'Memory',
+  description: 'Digits flash one at a time. Type them back in order, or reversed.',
+  instructions: [
+    'Watch the digits, then type them back and press Enter.',
+    'Each correct answer adds a digit; a miss takes one away.',
+    'Turn on Backward in Settings to recite them in reverse.',
+  ],
+  scoreUnit: 'digits',
+  topScore: 12, // fills the share bar; most people land around 7
+  settings: [
+    { key: 'startLength', label: 'Start length', type: 'number', default: 3, min: 1, max: 20, step: 1 },
+    { key: 'maxLength', label: 'Max length', type: 'number', default: 12, min: 2, max: 40, step: 1 },
+    {
+      key: 'digitSet',
+      label: 'Digit set',
+      type: 'select',
+      default: '0-9',
+      options: [
+        { value: '0-9', label: '0–9' },
+        { value: '0-1', label: '0–1 (binary)' },
+      ],
+    },
+    { key: 'msPerDigit', label: 'Time per digit (ms)', type: 'number', default: 800, min: 200, max: 3000, step: 50 },
+    { key: 'backward', label: 'Backward (type in reverse)', type: 'toggle', default: false },
+    { key: 'maxFailures', label: 'Misses allowed', type: 'number', default: 2, min: 1, max: 10, step: 1 },
+  ],
+
+  async run(settings, host) {
+    const digits = DIGIT_SETS[settings.digitSet] ?? DIGIT_SETS['0-9'];
+    const start = settings.startLength;
+    const stairs = createStaircase({
+      start,
+      min: start,
+      max: Math.max(start, settings.maxLength),
+      maxFailures: settings.maxFailures,
+    });
+
+    const status = el('p', { class: 'game-status', 'aria-live': 'polite' });
+    const display = el('div', { class: 'digit-display mono', 'aria-live': 'off' });
+    const input = el('input', {
+      id: 'digit-answer',
+      class: 'digit-input mono',
+      type: 'text',
+      inputmode: 'numeric',
+      autocomplete: 'off',
+      spellcheck: 'false',
+    });
+    const form = el(
+      'form',
+      { class: 'digit-form', hidden: true },
+      el('label', { for: 'digit-answer' }, 'Your answer'),
+      input,
+      el('button', { class: 'btn', type: 'submit' }, 'Submit')
+    );
+    host.replaceChildren(el('div', { class: 'game digit-span' }, status, display, form));
+
+    const gone = () => !host.isConnected; // player quit or navigated away
+
+    while (!stairs.done) {
+      const length = stairs.length;
+      const sequence = range(length).map(() => pick(digits));
+
+      status.textContent = `Length ${length}. Watch…`;
+      form.hidden = true;
+      await sleep(600);
+      for (const d of sequence) {
+        if (gone()) return result(stairs);
+        display.textContent = d;
+        await sleep(settings.msPerDigit);
+        display.textContent = '';
+        await sleep(GAP_MS);
+      }
+      if (gone()) return result(stairs);
+
+      const expected = settings.backward ? sequence.slice().reverse().join('') : sequence.join('');
+      status.textContent = settings.backward ? 'Type the digits in reverse order.' : 'Type the digits in order.';
+      const answer = await askForAnswer(form, input);
+      const correct = answer.replace(/\D/g, '') === expected;
+      stairs.record(correct);
+
+      form.hidden = true;
+      display.textContent = '';
+      status.textContent = correct ? 'Correct' : `Missed. It was ${expected}`;
+      status.className = `game-status ${correct ? 'ok' : 'bad'}`;
+      await sleep(FEEDBACK_MS);
+      status.className = 'game-status';
+      if (gone()) return result(stairs);
+    }
+    return result(stairs);
+  },
+};
+
+function result(stairs) {
+  return { score: stairs.best, metrics: { trials: stairs.trials, misses: stairs.misses } };
+}
+
+// Show the form, focus the input, and resolve with the typed text on submit
+// (the submit event covers both the button and the Enter key).
+function askForAnswer(form, input) {
+  return new Promise((resolve) => {
+    input.value = '';
+    form.hidden = false;
+    input.focus();
+    form.addEventListener(
+      'submit',
+      (e) => {
+        e.preventDefault();
+        resolve(input.value);
+      },
+      { once: true }
+    );
+  });
+}
