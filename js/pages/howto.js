@@ -1,7 +1,7 @@
 // How to play: the rules of the daily case, challenges and points, then one
 // section per case file, built from each game's own instructions.
 
-import { el } from '../lib/ui.js';
+import { el, add } from '../lib/ui.js';
 import { games, caseNumber } from '../games/index.js';
 import { FILES_PER_DAY } from '../lib/daily.js';
 
@@ -55,7 +55,7 @@ export function render(view) {
     })),
   ];
 
-  view.append(
+  add(view,
     el('section', { class: 'page-head' }, el('h1', {}, 'How to play'), el('p', { class: 'muted' }, 'The daily case, challenges and points, then every file in the cabinet.')),
     el(
       'div',

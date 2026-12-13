@@ -3,7 +3,8 @@
 // Pure helpers (deck, card values, the count) come first and are exported for
 // tests. The deal grows after each correct count, using the shared staircase.
 
-import { el, sleep, shuffle } from '../lib/ui.js';
+import { el, mount, sleep, shuffle } from '../lib/ui.js';
+import { createHud } from '../lib/hud.js';
 import { createStaircase } from '../lib/staircase.js';
 
 export const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
@@ -99,11 +100,11 @@ export default {
     const stairs = createStaircase({ start: 1, min: 1, max: maxLevel, maxFailures: settings.maxFailures });
     let bestCards = 0;
 
-    const status = el('p', { class: 'game-status', 'aria-live': 'polite' });
+    const hud = createHud();
     const table = el('div', { class: 'felt' });
-    const counter = el('p', { class: 'deal-progress mono' });
+    const counter = el('p', { class: 'deal-progress' });
     const answer = createAnswerForm(SYSTEMS[system], settings.showLegend);
-    host.replaceChildren(el('div', { class: 'game card-count' }, status, table, counter, answer.form));
+    mount(host, el('div', { class: 'game card-count' }, hud.node, el('div', { class: 'board' }, table, counter), answer.form));
 
     const gone = () => !host.isConnected;
     const done = () => ({ score: bestCards, metrics: { hands: stairs.trials, misses: stairs.misses, system } });
@@ -114,32 +115,35 @@ export default {
       const expected = countCards(cards, system);
 
       answer.hide();
-      status.textContent = `${n} cards. Keep count.`;
+      hud.level(`${n} cards`);
+      hud.misses(stairs.misses, settings.maxFailures);
+      hud.say('Count', system === 'hilo' ? 'Keep a running Hi-Lo count as the cards fall.' : 'Add up the card values as they fall.');
+      table.replaceChildren();
       await sleep(700);
       for (const [i, card] of cards.entries()) {
         if (gone()) return done();
         table.replaceChildren(cardFace(card));
-        counter.textContent = `${i + 1} / ${n}`;
+        counter.textContent = `Card ${i + 1} of ${n}`;
         await sleep(settings.msPerCard);
         table.replaceChildren();
         await sleep(GAP_MS);
       }
       if (gone()) return done();
 
+      // The dealt hand waits face down while you answer.
+      table.replaceChildren(pile(n));
       counter.textContent = '';
-      status.textContent = 'What is the count?';
+      hud.say('Your turn', 'What is the final count?');
       const given = await answer.ask();
       const correct = given === expected;
       stairs.record(correct);
       if (correct) bestCards = Math.max(bestCards, n);
 
       answer.hide();
-      status.textContent = correct
-        ? `Correct. The count was ${signed(expected, system)}.`
-        : `Missed. The count was ${signed(expected, system)}, you said ${signed(given, system)}.`;
-      status.className = `game-status ${correct ? 'ok' : 'bad'}`;
-      await sleep(FEEDBACK_MS);
-      status.className = 'game-status';
+      if (correct) hud.say('Correct', `The count was ${signed(expected, system)}.`, 'ok');
+      else hud.say('Missed', `The count was ${signed(expected, system)}. You said ${signed(given, system)}.`, 'bad');
+      hud.misses(stairs.misses, settings.maxFailures);
+      await sleep(correct ? FEEDBACK_MS : FEEDBACK_MS * 1.5);
       if (gone()) return done();
     }
     return done();
@@ -149,6 +153,17 @@ export default {
 // Hi-Lo counts read better with an explicit sign.
 function signed(n, system) {
   return system === 'hilo' && n > 0 ? `+${n}` : String(n);
+}
+
+// A squared-up stack of face-down cards, labelled with how many were dealt.
+function pile(n) {
+  const layers = Math.min(n, 5);
+  return el(
+    'div',
+    { class: 'pile', role: 'img', 'aria-label': `${n} cards dealt, face down` },
+    Array.from({ length: layers }, (_, i) => el('span', { class: 'card-back', style: { '--i': i } })),
+    el('span', { class: 'pile-count' }, `${n} dealt`)
+  );
 }
 
 function cardFace({ rank, suit }) {
@@ -180,7 +195,7 @@ function createAnswerForm(system, showLegend) {
   const form = el(
     'form',
     { class: 'count-form', hidden: true },
-    el('label', { for: 'count-answer' }, 'Final count'),
+    el('label', { for: 'count-answer', class: 'sr-only' }, 'Final count'),
     el(
       'div',
       { class: 'stepper' },

@@ -35,6 +35,7 @@ function router() {
     if (!match) continue;
     highlightNav(route.nav);
     view.replaceChildren();
+    document.body.classList.remove('playing'); // a game sets it again when it starts
     window.scrollTo(0, 0);
     // render may itself redirect (e.g. unknown game id); that's fine.
     route.render(view, match.slice(1));

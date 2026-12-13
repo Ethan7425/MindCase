@@ -2,7 +2,7 @@
 // three files for everyone), a way in for friends' challenges, then every
 // case file for practice.
 
-import { el } from '../lib/ui.js';
+import { el, add } from '../lib/ui.js';
 import { smiley } from '../lib/smiley.js';
 import { games, getGame, caseNumber } from '../games/index.js';
 import { dayKey, dayNumber, dailyGameIds, dailyResults, currentStreak, countdown, longDate } from '../lib/daily.js';
@@ -11,7 +11,7 @@ import { bestScore, getProfile, getSessions } from '../storage.js';
 
 export function render(view) {
   const name = (getProfile().name ?? '').trim();
-  view.append(today(name), challengeForm(), archive());
+  add(view, today(name), challengeForm(), archive());
 }
 
 // ---- Today's case --------------------------------------------------------------

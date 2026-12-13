@@ -1,6 +1,6 @@
 // Record: name, daily streaks, per-game progress, recent sessions, export, delete.
 
-import { el, formatDate } from '../lib/ui.js';
+import { el, formatDate, mount } from '../lib/ui.js';
 import { games, getGame, caseNumber } from '../games/index.js';
 import { currentSettings } from '../lib/settings.js';
 import { getProfile, setProfile, getSessions, bestScore, clearAll, getPrefs } from '../storage.js';
@@ -8,7 +8,7 @@ import { dayKey, currentStreak, longestStreak, dayComplete } from '../lib/daily.
 import { formatScore } from '../lib/share.js';
 
 export function render(view) {
-  view.replaceChildren(
+  mount(view,
     el('section', { class: 'page-head' }, el('h1', {}, 'Record'), summaryLine()),
     nameSection(),
     dailySection(),

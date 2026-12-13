@@ -51,7 +51,9 @@ index.html              page shell: logo, top bar, <main id="view">, file:// war
 css/style.css           all styles; colours and fonts are CSS variables at the top (night + daylight)
 js/app.js               hash router + nav highlighting
 js/storage.js           the ONLY file that touches localStorage
-js/lib/ui.js            el() and svg() builders, collectMarks(), sleep, randInt, pick, range, shuffle, formatDate
+js/lib/ui.js            el()/svg() builders, mount()/add() (null-safe replaceChildren/append), collectMarks(),
+                        untilReadyOr(), sleep, randInt, pick, range, shuffle, formatDate
+js/lib/hud.js           the shared in-game header: progress, misses, step + prompt, timer bar; waitForNext()
 js/lib/random.js        the single (seedable) source of randomness; useSeed(), hashString()
 js/lib/daily.js         which files are in a day's case, seeds, streaks, dates (pure)
 js/lib/share.js         points, share text, challenge codes (pure)
@@ -109,6 +111,8 @@ export default {
 Rules:
 
 - Games never touch localStorage. They receive settings and return a score.
+- For a consistent look, put a `createHud()` (lib/hud.js) at the top of the game and call `hud.say(step, prompt, tone)` at every phase change: a short step label ("Watch", "Your turn", "Correct") and one plain sentence saying what to do. Where feedback needs reading, end the round with `waitForNext()` instead of a timer.
+- Build DOM with `el()`, `mount()` and `add()` rather than native `replaceChildren()`/`append()`, which print `null` for an empty slot.
 - All randomness goes through `pick`, `shuffle`, `randInt` (lib/ui.js) or `random()` (lib/random.js), never `Math.random`. That is what makes daily cases and challenges identical for everyone.
 - Daily and challenge runs use the schema defaults, so changing a default changes those cases.
 - `run` should check `host.isConnected` after waits and stop early if it's false (the player quit or navigated away). The play page saves a session only if the stage is still in the document when `run` resolves, so a quit game is never recorded.

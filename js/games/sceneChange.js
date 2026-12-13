@@ -5,14 +5,14 @@
 //      They are exported so tests can import them directly.
 //   2. The game object, which only draws and collects input.
 
-import { el, svg, sleep, pick, range, shuffle, collectMarks } from '../lib/ui.js';
+import { el, svg, mount, sleep, pick, range, shuffle, collectMarks } from '../lib/ui.js';
+import { createHud, waitForNext } from '../lib/hud.js';
 import { scoreMarks, meanScore } from '../lib/marks.js';
 import { random } from '../lib/random.js';
 
 export const SHAPES = ['circle', 'square', 'triangle'];
 export const COLOR_COUNT = 6; // colours are CSS variables --shape-0 … --shape-5
 export const CHANGE_TYPES = ['added', 'removed', 'moved', 'recolored'];
-const FEEDBACK_MS = 1400;
 
 // ---------------------------------------------------------------------------
 // 1. Pure logic
@@ -134,7 +134,7 @@ export default {
       settings.allowRecolored && 'recolored',
     ].filter(Boolean);
 
-    const status = el('p', { class: 'game-status', 'aria-live': 'polite' });
+    const hud = createHud();
     const cells = range(cellCount).map((i) =>
       el('button', {
         class: 'cell',
@@ -145,35 +145,49 @@ export default {
     );
     const grid = el('div', { class: 'grid scene', style: { '--n': n } }, cells);
     const done = el('button', { class: 'btn', type: 'button', hidden: true }, 'Done');
-    host.replaceChildren(el('div', { class: 'game scene-change' }, status, grid, el('div', { class: 'actions' }, done)));
+    const next = el('button', { class: 'btn', type: 'button', hidden: true });
+    const legend = el(
+      'ul',
+      { class: 'mark-legend', hidden: true },
+      el('li', { class: 'fb-hit' }, 'Found'),
+      el('li', { class: 'fb-miss' }, 'Missed'),
+      el('li', { class: 'fb-false' }, 'False alarm')
+    );
+    mount(host, el('div', { class: 'game scene-change' }, hud.node, el('div', { class: 'board' }, grid), legend, el('div', { class: 'game-actions' }, done, next)));
 
     const gone = () => !host.isConnected;
     const roundScores = [];
     let totalHits = 0;
     let totalFalse = 0;
+    const changeWord = settings.changes === 1 ? 'one change' : `${settings.changes} changes`;
 
     for (let round = 1; round <= settings.rounds; round++) {
       const before = generateScene(cellCount, objectCount);
       const { scene: after, expected } = applyChanges(before, cellCount, settings.changes, types);
+      hud.round(round, settings.rounds);
+      legend.hidden = true;
 
       // Study
       grid.classList.remove('blank');
       drawScene(cells, before);
-      status.textContent = `Round ${round} of ${settings.rounds}. Study the scene.`;
+      hud.say('Study', 'Remember what is where.');
+      hud.timer(settings.displayMs);
       await sleep(settings.displayMs);
       if (gone()) break;
 
       // Blank
       grid.classList.add('blank');
       drawScene(cells, []);
-      status.textContent = '…';
+      hud.say('Wait', `The scene comes back with ${changeWord}.`);
+      hud.timer(settings.blankMs);
       await sleep(settings.blankMs);
+      hud.timer(0);
       if (gone()) break;
 
       // Mark changes
       grid.classList.remove('blank');
       drawScene(cells, after);
-      status.textContent = 'Tap every cell that changed, then press Done.';
+      hud.say(`Spot ${changeWord}`, 'Tap every cell that changed, then press Done. A move counts as two cells.');
       const marked = await collectMarks(cells, done);
 
       const r = scoreMarks(marked, expected);
@@ -182,8 +196,10 @@ export default {
       totalFalse += r.falsePositives;
 
       showFeedback(cells, marked, expected);
-      status.textContent = `Caught ${r.hits} of ${expected.size}` + (r.falsePositives ? `, ${r.falsePositives} false alarm(s).` : '.');
-      await sleep(FEEDBACK_MS);
+      legend.hidden = false;
+      const alarms = r.falsePositives ? ` · ${r.falsePositives} false ${r.falsePositives === 1 ? 'alarm' : 'alarms'}` : '';
+      hud.say(`Caught ${r.hits} of ${expected.size}`, `Round score ${r.score}%${alarms}.`, r.score === 100 ? 'ok' : r.score === 0 ? 'bad' : null);
+      await waitForNext(next, round < settings.rounds ? 'Next round' : 'See result');
       if (gone()) break;
     }
 

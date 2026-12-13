@@ -288,7 +288,7 @@ export function shareSheet({ card, text, filename, challenge }) {
                 el('button', { class: 'btn btn-ghost', type: 'button', onclick: async () => say((await copyText(challenge.code)) ? 'Code copied.' : 'Could not copy.', true) }, 'Copy code')
               ),
               local
-                ? el('p', { class: 'hint' }, 'Mindcase is running on this computer, so the link only opens here. Friends with their own copy can paste the code on the Cases page; once Mindcase is online, the link works for anyone.')
+                ? el('p', { class: 'hint' }, 'This link only opens on this computer until Mindcase is online. For now, friends paste the code on their Cases page.')
                 : null
             )
           : null,

@@ -51,6 +51,22 @@ export function svg(tag, attrs = {}, ...children) {
   return node;
 }
 
+/**
+ * Replace a node's children. Unlike the native replaceChildren(), null,
+ * false and arrays are handled like el() children (native would print "null").
+ */
+export function mount(node, ...children) {
+  node.replaceChildren();
+  append(node, children);
+  return node;
+}
+
+/** Append children with the same rules as el(). */
+export function add(node, ...children) {
+  append(node, children);
+  return node;
+}
+
 function append(node, children) {
   for (const child of children) {
     if (child == null || child === false) continue;
@@ -60,6 +76,21 @@ function append(node, children) {
 }
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Resolve after `ms`, or sooner if the player presses the ready button.
+export function untilReadyOr(button, ms) {
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      button.hidden = true;
+      button.removeEventListener('click', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    button.hidden = false;
+    button.addEventListener('click', finish);
+  });
+}
 
 /** Integer in [min, max], inclusive. */
 export const randInt = (min, max) => min + Math.floor(random() * (max - min + 1));

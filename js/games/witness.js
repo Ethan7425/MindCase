@@ -4,7 +4,8 @@
 // a witness would say, and the question that asks for it. The generation is
 // pure and exported for tests; the DOM code below only displays and collects.
 
-import { el, sleep, pick, randInt, shuffle } from '../lib/ui.js';
+import { el, mount, sleep, pick, randInt, shuffle, untilReadyOr } from '../lib/ui.js';
+import { createHud } from '../lib/hud.js';
 import { random } from '../lib/random.js';
 
 const FEEDBACK_MS = 1100;
@@ -155,7 +156,7 @@ export const DETAILS = {
       return { value: clock(minutes), minutes };
     },
     decoys: (t, n) => distinct(n, () => clock(t.minutes + pick([-1, 1]) * randInt(1, 8) * 5), [t.value]),
-    say: (v) => `I checked my watch: it was ${v}.`,
+    say: (v) => `I checked my watch: it was ${v}`, // the time already ends in “p.m.”
     ask: 'What time did the witness give?',
   },
   place: {
@@ -230,10 +231,10 @@ export default {
   ],
 
   async run(settings, host) {
-    const status = el('p', { class: 'game-status', 'aria-live': 'polite' });
+    const hud = createHud();
     const board = el('div', { class: 'witness-board' });
-    const timer = el('div', { class: 'timer', 'aria-hidden': 'true' }, el('span'));
-    host.replaceChildren(el('div', { class: 'game witness' }, status, timer, board));
+    const ready = el('button', { class: 'btn btn-ghost', type: 'button', hidden: true }, 'I’m ready');
+    mount(host, el('div', { class: 'game witness' }, hud.node, board, el('div', { class: 'game-actions' }, ready)));
 
     const gone = () => !host.isConnected;
     let asked = 0;
@@ -245,28 +246,31 @@ export default {
 
     for (let round = 1; round <= settings.rounds; round++) {
       const { facts, questions } = makeCase(settings.details, settings.choices);
+      hud.round(round, settings.rounds, 'Statement');
 
-      // Read
-      status.textContent = `Statement ${round} of ${settings.rounds}`;
-      board.replaceChildren(settings.format === 'dossier' ? dossier(facts, round) : statement(facts, round));
-      runTimer(timer, settings.studyMs);
-      await sleep(settings.studyMs);
+      // Read (the player can move on early)
+      hud.say('Read', `${facts.length} details to remember. The statement will be taken away.`);
+      mount(board, settings.format === 'dossier' ? dossier(facts, round) : statement(facts, round));
+      hud.timer(settings.studyMs);
+      await untilReadyOr(ready, settings.studyMs);
+      hud.timer(0);
       if (gone()) return done();
 
       // Pause
-      timer.hidden = true;
-      board.replaceChildren(el('p', { class: 'witness-gap' }, 'The statement has been filed.'));
-      status.textContent = '';
+      hud.say('Wait', 'The statement has been filed. Questions next.');
+      mount(board, el('p', { class: 'gap-note' }, 'Statement filed'));
       await sleep(settings.delayMs);
       if (gone()) return done();
 
       // Questions
       for (const [i, q] of questions.entries()) {
-        status.textContent = `Question ${i + 1} of ${questions.length}`;
+        hud.say(`Question ${i + 1} of ${questions.length}`, 'Pick what the witness said.');
         const right = await askQuestion(board, q);
         asked++;
         if (right) correct++;
-        await sleep(FEEDBACK_MS);
+        if (right) hud.say('Correct', '', 'ok');
+        else hud.say('Wrong', `It was ${q.answer}.`, 'bad');
+        await sleep(right ? FEEDBACK_MS : FEEDBACK_MS * 1.6);
         if (gone()) return done();
       }
     }
@@ -297,17 +301,6 @@ function dossier(facts, round) {
   );
 }
 
-// A thin bar that empties over the reading time (CSS transition).
-function runTimer(timer, ms) {
-  const bar = timer.firstChild;
-  timer.hidden = false;
-  bar.style.transition = 'none';
-  bar.style.transform = 'scaleX(1)';
-  void bar.offsetWidth; // restart the transition
-  bar.style.transition = `transform ${ms}ms linear`;
-  bar.style.transform = 'scaleX(0)';
-}
-
 // Show a question; resolve true/false once an option is chosen.
 function askQuestion(board, q) {
   return new Promise((resolve) => {
@@ -315,14 +308,12 @@ function askQuestion(board, q) {
       el(
         'button',
         { class: 'option', type: 'button', onclick: () => choose(i) },
-        el('span', { class: 'option-key mono' }, String(i + 1)),
-        el('span', {}, option)
+        el('span', { class: 'option-key', 'aria-hidden': 'true' }, String(i + 1)),
+        el('span', { class: 'option-text' }, option)
       )
     );
-    board.replaceChildren(
-      el('div', { class: 'question' }, el('h2', {}, q.prompt), el('div', { class: 'options' }, buttons))
-    );
-    buttons[0].focus();
+    mount(board, el('div', { class: 'question' }, el('h2', {}, q.prompt), el('div', { class: 'options' }, buttons)));
+    buttons[0].focus({ preventScroll: true });
 
     const onKey = (e) => {
       if (!board.isConnected) return document.removeEventListener('keydown', onKey); // player quit

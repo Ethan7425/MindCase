@@ -1,6 +1,6 @@
 // Today's report (#/daily): the day's files, points, streak, and sharing.
 
-import { el } from '../lib/ui.js';
+import { el, add } from '../lib/ui.js';
 import { games, getGame, caseNumber } from '../games/index.js';
 import { dayKey, dayNumber, dailyGameIds, dailyResults, currentStreak, countdown, longDate } from '../lib/daily.js';
 import { formatScore, points, dailyText } from '../lib/share.js';
@@ -22,7 +22,7 @@ export function render(view) {
   const name = (getProfile().name ?? '').trim();
   const next = files.find((g) => !(g.id in done));
 
-  view.append(
+  add(view,
     el(
       'section',
       { class: 'panel report' },

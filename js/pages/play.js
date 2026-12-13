@@ -6,7 +6,7 @@
 // A session is saved only if the stage is still in the document when the
 // game's run() resolves; quitting or navigating away detaches it.
 
-import { el } from '../lib/ui.js';
+import { el, mount } from '../lib/ui.js';
 import { smiley } from '../lib/smiley.js';
 import { useSeed, newSeed } from '../lib/random.js';
 import { games, getGame, caseNumber } from '../games/index.js';
@@ -68,9 +68,14 @@ function practiceMode(game) {
 
 // "falsePositives" -> "false positives"
 const humanize = (key) => key.replace(/([A-Z])/g, ' $1').toLowerCase();
+
+// Small line under the game name while playing.
+const modeLine = (mode) =>
+  ({ practice: 'Practice', daily: mode.label?.replace(/^Daily Case/, 'Daily case'), challenge: mode.label })[mode.kind] ?? '';
 const fileLabel = (text) => el('p', { class: 'file-label mono' }, text);
 
 function showBrief(view, game, mode) {
+  document.body.classList.remove('playing');
   const settings = mode.settings;
   const best = bestScore(game.id);
   const closedToday = mode.kind === 'daily' ? dailyResults(getSessions(), mode.day)[game.id] : null;
@@ -102,7 +107,7 @@ function showBrief(view, game, mode) {
         mode.kind === 'practice' ? el('a', { class: 'link', href: `#/settings/${game.id}` }, 'Edit settings') : null
       );
 
-  view.replaceChildren(
+  mount(view,
     el(
       'section',
       { class: 'panel brief' },
@@ -136,7 +141,7 @@ function describe(field, value) {
 }
 
 function showBadChallenge(view) {
-  view.replaceChildren(
+  mount(view,
     el(
       'section',
       { class: 'panel brief' },
@@ -156,16 +161,19 @@ async function runGame(view, game, mode) {
   const host = el('div', { class: 'stage-host' });
   const stage = el(
     'section',
-    { class: 'panel stage', 'aria-label': `${game.name} in progress` },
+    { class: 'stage', 'aria-label': `${game.name} in progress` },
     el(
       'header',
       { class: 'stage-bar' },
-      el('h1', { class: 'stage-title' }, game.name),
-      el('button', { class: 'link', type: 'button', onclick: () => showBrief(view, game, mode) }, 'Quit')
+      el('div', { class: 'stage-name' }, el('h1', { class: 'stage-title' }, game.name), el('p', { class: 'stage-mode' }, modeLine(mode))),
+      el('button', { class: 'quit', type: 'button', onclick: () => showBrief(view, game, mode) }, el('span', { 'aria-hidden': 'true' }, '✕'), ' Quit')
     ),
     host
   );
-  view.replaceChildren(stage);
+  mount(view, stage);
+  // Focus mode: the site header steps aside while a game runs (see app.js
+  // and the CSS for body.playing). Quit is always in the stage bar.
+  document.body.classList.add('playing');
 
   let result;
   const release = useSeed(seed);
@@ -173,6 +181,7 @@ async function runGame(view, game, mode) {
     result = await game.run(settings, host);
   } catch (err) {
     console.error(`[play] ${game.id} crashed`, err);
+    document.body.classList.remove('playing');
     if (stage.isConnected) showBrief(view, game, mode);
     return;
   } finally {
@@ -180,6 +189,7 @@ async function runGame(view, game, mode) {
   }
 
   if (!stage.isConnected) return; // quit or navigated away: save nothing
+  document.body.classList.remove('playing');
 
   const previousBest = bestScore(game.id);
   const session = {
@@ -205,7 +215,7 @@ function showResult(view, game, mode, session, previousBest, saved) {
   const facts = Object.entries(session.metrics).filter(([, v]) => typeof v === 'number');
   const name = (getProfile().name ?? '').trim();
 
-  view.replaceChildren(
+  mount(view,
     el(
       'section',
       { class: 'panel result' },
@@ -221,7 +231,7 @@ function showResult(view, game, mode, session, previousBest, saved) {
         isRecord ? el('span', { class: 'badge' }, 'New record') : null
       ),
       facts.length
-        ? el('p', { class: 'facts mono' }, facts.map(([k, v], i) => [i ? el('span', { class: 'sep' }, ' · ') : null, `${humanize(k)} ${v}`]))
+        ? el('ul', { class: 'facts' }, facts.map(([k, v]) => el('li', {}, el('span', { class: 'num' }, String(v)), ' ', humanize(k))))
         : null,
       mode.kind === 'challenge' ? versus(game, score, name, mode.rival) : null,
       el('p', { class: 'best-line' }, el('span', { class: 'label' }, 'Personal best'), el('span', { class: 'num' }, formatScore(game, bestScore(game.id)))),

@@ -5,7 +5,7 @@
 // load() must return validated values (what the game will actually use).
 // One section is app-wide (appearance); the rest come from the games.
 
-import { el } from '../lib/ui.js';
+import { el, add } from '../lib/ui.js';
 import { games, caseNumber } from '../games/index.js';
 import { currentSettings, resolveSettings } from '../lib/settings.js';
 import { setSettings, resetSettings, setPrefs, resetPrefs } from '../storage.js';
@@ -66,7 +66,7 @@ export function render(view, [focusId] = []) {
     )
   );
 
-  view.append(
+  add(view,
     el(
       'section',
       { class: 'page-head' },

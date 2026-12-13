@@ -1,6 +1,7 @@
 // Digit Span: watch digits one at a time, type them back (optionally reversed).
 
-import { el, sleep, pick, range } from '../lib/ui.js';
+import { el, mount, sleep, pick, range } from '../lib/ui.js';
+import { createHud } from '../lib/hud.js';
 import { createStaircase } from '../lib/staircase.js';
 
 const DIGIT_SETS = {
@@ -8,7 +9,7 @@ const DIGIT_SETS = {
   '0-1': ['0', '1'],
 };
 const GAP_MS = 250; // blank between digits so repeats are visible
-const FEEDBACK_MS = 1000;
+const FEEDBACK_MS = 1200;
 
 export default {
   id: 'digit-span',
@@ -50,24 +51,22 @@ export default {
       maxFailures: settings.maxFailures,
     });
 
-    const status = el('p', { class: 'game-status', 'aria-live': 'polite' });
-    const display = el('div', { class: 'digit-display mono', 'aria-live': 'off' });
+    const hud = createHud();
+    const display = el('div', { class: 'digit-display', 'aria-live': 'off' });
+    const position = el('p', { class: 'digit-position' });
     const input = el('input', {
       id: 'digit-answer',
-      class: 'digit-input mono',
+      class: 'digit-input',
       type: 'text',
       inputmode: 'numeric',
       autocomplete: 'off',
+      autocorrect: 'off',
       spellcheck: 'false',
+      enterkeyhint: 'done',
+      'aria-label': 'Your answer',
     });
-    const form = el(
-      'form',
-      { class: 'digit-form', hidden: true },
-      el('label', { for: 'digit-answer' }, 'Your answer'),
-      input,
-      el('button', { class: 'btn', type: 'submit' }, 'Submit')
-    );
-    host.replaceChildren(el('div', { class: 'game digit-span' }, status, display, form));
+    const form = el('form', { class: 'digit-form', hidden: true }, input, el('button', { class: 'btn', type: 'submit' }, 'Check'));
+    mount(host, el('div', { class: 'game digit-span' }, hud.node, el('div', { class: 'board digit-board' }, display, position, form)));
 
     const gone = () => !host.isConnected; // player quit or navigated away
 
@@ -75,30 +74,42 @@ export default {
       const length = stairs.length;
       const sequence = range(length).map(() => pick(digits));
 
-      status.textContent = `Length ${length}. Watch…`;
+      hud.level(`${length} digits`);
+      hud.misses(stairs.misses, settings.maxFailures);
+      hud.say('Watch', settings.backward ? 'Remember them. You’ll type them backwards.' : 'Remember the digits in order.');
       form.hidden = true;
+      display.hidden = false;
+      display.className = 'digit-display';
+      display.textContent = '';
       await sleep(600);
-      for (const d of sequence) {
+      for (const [i, d] of sequence.entries()) {
         if (gone()) return result(stairs);
         display.textContent = d;
+        position.textContent = `${i + 1} / ${length}`;
         await sleep(settings.msPerDigit);
         display.textContent = '';
         await sleep(GAP_MS);
       }
+      position.textContent = '';
       if (gone()) return result(stairs);
 
       const expected = settings.backward ? sequence.slice().reverse().join('') : sequence.join('');
-      status.textContent = settings.backward ? 'Type the digits in reverse order.' : 'Type the digits in order.';
-      const answer = await askForAnswer(form, input);
-      const correct = answer.replace(/\D/g, '') === expected;
+      hud.say('Your turn', settings.backward ? `Type the ${length} digits in reverse order.` : `Type the ${length} digits in order.`);
+      display.hidden = true;
+      input.placeholder = '·'.repeat(length);
+      const answer = (await askForAnswer(form, input)).replace(/\D/g, '');
+      const correct = answer === expected;
       stairs.record(correct);
 
+      // Show the right answer, digit by digit, marked against what was typed.
       form.hidden = true;
-      display.textContent = '';
-      status.textContent = correct ? 'Correct' : `Missed. It was ${expected}`;
-      status.className = `game-status ${correct ? 'ok' : 'bad'}`;
-      await sleep(FEEDBACK_MS);
-      status.className = 'game-status';
+      display.hidden = false;
+      display.className = 'digit-display reveal';
+      mount(display, [...expected].map((d, i) => el('span', { class: answer[i] === d ? 'ok' : 'bad' }, d)));
+      if (correct) hud.say('Correct', stairs.done ? 'That’s the longest run.' : `Next: ${stairs.length} digits.`, 'ok');
+      else hud.say('Missed', `You typed ${answer || 'nothing'}.`, 'bad');
+      hud.misses(stairs.misses, settings.maxFailures);
+      await sleep(correct ? FEEDBACK_MS : FEEDBACK_MS * 1.8);
       if (gone()) return result(stairs);
     }
     return result(stairs);

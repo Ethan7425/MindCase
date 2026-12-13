@@ -313,3 +313,12 @@ test('faces: lineup contains every suspect once, all faces unique', () => {
     }
   }
 });
+
+test('witness: spoken sentences never end in a double full stop', () => {
+  for (let i = 0; i < 200; i++) {
+    for (const fact of makeCase(11, 4).facts) {
+      const line = DETAILS[fact.key].say(fact.value);
+      assert.ok(!/\.\.$/.test(line) && /[.”]$/.test(line), line);
+    }
+  }
+});

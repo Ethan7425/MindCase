@@ -1,9 +1,10 @@
 // Grid Sequence: tiles light up in order; tap them back in the same order.
 
-import { el, sleep, range, shuffle } from '../lib/ui.js';
+import { el, mount, sleep, range, shuffle } from '../lib/ui.js';
+import { createHud } from '../lib/hud.js';
 import { createStaircase } from '../lib/staircase.js';
 
-const FEEDBACK_MS = 1000;
+const FEEDBACK_MS = 1200;
 
 export default {
   id: 'grid-sequence',
@@ -34,7 +35,7 @@ export default {
     const start = Math.min(settings.startLength, max);
     const stairs = createStaircase({ start, min: start, max, maxFailures: settings.maxFailures });
 
-    const status = el('p', { class: 'game-status', 'aria-live': 'polite' });
+    const hud = createHud();
     const tiles = range(tileCount).map((i) =>
       el('button', {
         class: 'tile',
@@ -43,19 +44,26 @@ export default {
         'aria-label': `Tile ${Math.floor(i / n) + 1}-${(i % n) + 1}`,
       })
     );
-    const grid = el('div', { class: 'grid', style: { '--n': n } }, tiles);
-    host.replaceChildren(el('div', { class: 'game grid-sequence' }, status, grid));
+    const grid = el('div', { class: 'grid tiles', style: { '--n': n } }, tiles);
+    mount(host, el('div', { class: 'game grid-sequence' }, hud.node, el('div', { class: 'board' }, grid)));
 
     const gone = () => !host.isConnected;
-    const reset = () => tiles.forEach((t) => (t.className = 'tile'));
+    const reset = () =>
+      tiles.forEach((t) => {
+        t.className = 'tile';
+        t.textContent = '';
+        t.disabled = true;
+      });
 
     while (!stairs.done) {
       const length = stairs.length;
       const sequence = shuffle(range(tileCount)).slice(0, length);
 
       reset();
-      tiles.forEach((t) => (t.disabled = true));
-      status.textContent = `Length ${length}. Watch…`;
+      hud.level(`${length} tiles`);
+      hud.misses(stairs.misses, settings.maxFailures);
+      hud.say('Watch', 'Remember the order the tiles light up in.');
+      grid.classList.add('watching');
       await sleep(600);
       for (const idx of sequence) {
         if (gone()) return result(stairs);
@@ -64,12 +72,14 @@ export default {
         tiles[idx].classList.remove('lit');
         await sleep(settings.gapMs);
       }
+      grid.classList.remove('watching');
       if (gone()) return result(stairs);
 
-      status.textContent = `Tap the ${length} tiles in order.`;
+      hud.say('Your turn', `Tap the ${length} tiles in the same order.`);
       const taps = await collectTaps(tiles, length);
 
-      // Colour each tapped tile by whether it was right for its position.
+      // Colour each tap by whether it was right for its position; on a miss,
+      // number the tiles that should have been tapped.
       let correct = true;
       taps.forEach((idx, pos) => {
         const ok = idx === sequence[pos];
@@ -77,11 +87,18 @@ export default {
         tiles[idx].classList.remove('tapped');
         tiles[idx].classList.add(ok ? 'right' : 'wrong');
       });
+      if (!correct) {
+        sequence.forEach((idx, pos) => {
+          if (taps[pos] === idx) return;
+          tiles[idx].classList.add('answer');
+          tiles[idx].textContent = String(pos + 1);
+        });
+      }
       stairs.record(correct);
-      status.textContent = correct ? 'Correct' : 'Missed';
-      status.className = `game-status ${correct ? 'ok' : 'bad'}`;
-      await sleep(FEEDBACK_MS);
-      status.className = 'game-status';
+      if (correct) hud.say('Correct', stairs.done ? 'That’s the longest run.' : `Next: ${stairs.length} tiles.`, 'ok');
+      else hud.say('Missed', 'The outlined tiles show the right order.', 'bad');
+      hud.misses(stairs.misses, settings.maxFailures);
+      await sleep(correct ? FEEDBACK_MS : FEEDBACK_MS * 2);
       if (gone()) return result(stairs);
     }
     return result(stairs);
@@ -108,6 +125,7 @@ function collectTaps(tiles, count) {
       handlers[i] = () => {
         taps.push(i);
         tile.classList.add('tapped');
+        tile.textContent = String(taps.length);
         if (taps.length >= count) finish();
       };
       tile.addEventListener('click', handlers[i]);
