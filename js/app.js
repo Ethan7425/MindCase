@@ -16,7 +16,8 @@ const routes = [
   { pattern: /^\/$/, render: home.render, nav: 'home' },
   { pattern: /^\/daily$/, render: daily.render, nav: 'home' },
   { pattern: /^\/daily\/([\w-]+)$/, render: play.renderDaily, nav: 'home' },
-  { pattern: /^\/challenge\/([^/]+)$/, render: play.renderChallenge, nav: 'home' },
+  { pattern: /^\/c\/([^/]+)$/, render: play.renderChallenge, nav: 'home' },
+  { pattern: /^\/challenge\/([^/]+)$/, render: play.renderChallenge, nav: 'home' }, // older links
   { pattern: /^\/play\/([\w-]+)$/, render: play.render, nav: 'home' },
   { pattern: /^\/how$/, render: howto.render, nav: 'how' },
   { pattern: /^\/settings(?:\/([\w-]+))?$/, render: settings.render, nav: 'settings' },
@@ -59,6 +60,9 @@ function highlightNav(name) {
 applyPrefs();
 initSound();
 registerWorker();
+// No zooming, like an app. iOS Safari ignores user-scalable=no for pinches,
+// so its gesture events are cancelled too.
+for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
 window.addEventListener('hashchange', router);
 router();
 // Tells the boot check in index.html that the module app started.

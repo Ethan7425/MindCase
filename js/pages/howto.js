@@ -3,7 +3,7 @@
 
 import { el, add } from '../lib/ui.js';
 import { games, caseNumber } from '../games/index.js';
-import { previewFigure } from '../lib/hud.js';
+import { previewFigure, realLifeNotes } from '../lib/hud.js';
 import { FILES_PER_DAY } from '../lib/daily.js';
 
 const GENERAL = [
@@ -29,7 +29,16 @@ const GENERAL = [
     title: 'Challenging a friend',
     body: [
       'After any file played on standard settings, the result offers a challenge code. It carries the exact case you played and your score, nothing else.',
-      'Your friend opens the link, or pastes the code on the Cases page, and plays the identical case. At the end they see both scores side by side and can send theirs straight back.',
+      'A code reads like CC-1KQM-2XD-18: the file, the case itself in two groups, then your score. Letters that look like digits (I, L, O, U) are never used, and capitals don’t matter, so it can be read out loud or typed from a screenshot.',
+      'Your friend opens the link, scans the QR code from your screen, or types the code on the Cases page, and plays the identical case. At the end they see both scores side by side and can send theirs straight back.',
+    ],
+  },
+  {
+    id: 'practice',
+    title: 'What practice does',
+    body: [
+      'Scores on tasks like these go up with practice. Studies of memory training find that most of the gain stays with the trained task and carries over little to general reasoning or school results (Melby-Lervåg & Hulme, 2013; Simons et al., 2016).',
+      'A strategy is different: chunking digits, sweeping a scene in order or saying a plate in two halves works on any similar task, not only this one. Each file’s “In real life” notes say where the skill is used.',
     ],
   },
   {
@@ -95,6 +104,7 @@ export function render(view) {
             s.body.map((p) => el('p', {}, p)),
             s.steps?.length ? el('ol', { class: 'procedure' }, s.steps.map((line) => el('li', {}, line))) : null,
             s.foot ? el('p', { class: 'muted' }, s.foot) : null,
+            s.game ? realLifeNotes(s.game, 'h3') : null,
             s.href ? el('a', { class: 'btn btn-ghost', href: s.href }, 'Practise it') : null
           )
         )

@@ -2,8 +2,9 @@
 // chats and stories), the same thing as text, and, for single files, a
 // challenge your friends can replay with the exact same case.
 
-import { el } from './ui.js';
+import { el, svg } from './ui.js';
 import { BAR_CELLS, isLocalAddress } from './share.js';
+import { qrMatrix, qrPath } from './qr.js';
 
 const W = 1080;
 const H = 1350;
@@ -26,7 +27,8 @@ const F = {
 
 /**
  * Draw a result as a manila case file.
- *   card = { tab, title, subtitle, rows: [{ label, value, points }], total?: { num, unit }, stamp, footer }
+ *   card = { tab, title, subtitle, rows: [{ label, value, points }], total?: { num, unit }, stamp, footer, qr? }
+ * `qr` is a link: drawn as a scannable code in the folder's top corner.
  */
 export function drawCard(card) {
   const canvas = document.createElement('canvas');
@@ -82,13 +84,19 @@ export function drawCard(card) {
   ctx.font = `40px ${F.display}`;
   spaced(ctx, 'MINDCASE', left, y + 134, 13);
 
+  // QR code to replay the case, pinned in the top corner like an evidence tag.
+  const qrSize = 190;
+  if (card.qr) drawQr(ctx, card.qr, x + w - 70 - qrSize, y + 60, qrSize);
+  const textW = w - 140 - (card.qr ? qrSize + 30 : 0);
+
   // Title and subtitle.
-  shrinkToFit(ctx, card.title, w - 140, 88, 56, F.display);
-  ctx.fillText(fit(ctx, card.title, w - 140), left, y + 268);
+  ctx.fillStyle = C.ink;
+  shrinkToFit(ctx, card.title, textW, 88, 48, F.display);
+  ctx.fillText(fit(ctx, card.title, textW), left, y + 268);
   if (card.subtitle) {
     ctx.fillStyle = C.muted;
     ctx.font = `italic 36px ${F.body}`;
-    ctx.fillText(fit(ctx, card.subtitle, w - 140), left, y + 322);
+    ctx.fillText(fit(ctx, card.subtitle, textW), left, y + 322);
   }
 
   // Rows: label, value, and a bar of ten cells.
@@ -142,6 +150,43 @@ export function drawCard(card) {
   ctx.fillText(card.footer ?? '', W / 2, H - 48);
   ctx.textAlign = 'left';
   return canvas;
+}
+
+function drawQr(ctx, text, x, y, size) {
+  let matrix;
+  try {
+    matrix = qrMatrix(text);
+  } catch {
+    return;
+  }
+  const quiet = 2;
+  const unit = size / (matrix.length + quiet * 2);
+  ctx.fillStyle = '#fbf8f1';
+  roundRect(ctx, x, y, size, size, 6);
+  ctx.fill();
+  ctx.fillStyle = C.ink;
+  matrix.forEach((row, r) =>
+    row.forEach((on, c) => {
+      if (on) ctx.fillRect(x + (c + quiet) * unit, y + (r + quiet) * unit, unit + 0.4, unit + 0.4);
+    })
+  );
+  ctx.fillStyle = C.muted;
+  ctx.font = `20px ${F.type}`;
+  ctx.textAlign = 'center';
+  spaced(ctx, 'SCAN TO PLAY', x + size / 2 - 78, y + size + 30, 2);
+  ctx.textAlign = 'left';
+}
+
+/** The QR code as an inline SVG (dark modules on a light tag). */
+export function qrSvg(text, label) {
+  const matrix = qrMatrix(text);
+  const n = matrix.length + 4;
+  return svg(
+    'svg',
+    { class: 'qr', viewBox: `0 0 ${n} ${n}`, role: 'img', 'aria-label': label, 'shape-rendering': 'crispEdges' },
+    svg('rect', { width: n, height: n, rx: 1, class: 'qr-bg' }),
+    svg('path', { d: qrPath(matrix, 2), class: 'qr-ink' })
+  );
 }
 
 function roundRect(ctx, x, y, w, h, radii) {
@@ -254,7 +299,6 @@ export function shareSheet({ card, text, filename, challenge }) {
     }
   };
 
-  const local = isLocalAddress(location.hostname);
   return el(
     'section',
     { class: 'share' },
@@ -274,26 +318,55 @@ export function shareSheet({ card, text, filename, challenge }) {
           el('button', { class: 'btn btn-ghost', type: 'button', onclick: async () => say((await copyText(text)) ? 'Text copied.' : 'Could not copy.', true) }, 'Copy text'),
           el('button', { class: 'btn btn-ghost', type: 'button', onclick: async () => download(await toBlob(canvas), filename) }, 'Save image')
         ),
-        challenge
-          ? el(
-              'div',
-              { class: 'challenge-box' },
-              el('h3', {}, 'Challenge a friend'),
-              el('p', {}, 'They get the same case, same settings, and see your score at the end.'),
-              el('p', { class: 'challenge-code mono' }, challenge.code),
-              el(
-                'div',
-                { class: 'actions' },
-                el('button', { class: 'btn btn-ghost', type: 'button', onclick: async () => say((await copyText(challenge.link)) ? 'Challenge link copied.' : 'Could not copy.', true) }, 'Copy link'),
-                el('button', { class: 'btn btn-ghost', type: 'button', onclick: async () => say((await copyText(challenge.code)) ? 'Code copied.' : 'Could not copy.', true) }, 'Copy code')
-              ),
-              local
-                ? el('p', { class: 'hint' }, 'This link only opens on this computer until Mindcase is online. For now, friends paste the code on their Cases page.')
-                : null
-            )
-          : null,
+        challenge ? challengeBox(challenge, say) : null,
         status
       )
     )
+  );
+}
+
+// The challenge as a ticket: the code in big type, split into the groups you
+// read aloud, a QR code to scan from your screen, and the ways to send it.
+function challengeBox(challenge, say) {
+  const local = isLocalAddress(location.hostname);
+  const copy = (text, done) => async () => say((await copyText(text)) ? done : 'Could not copy.', true);
+  const send = async () => {
+    try {
+      await navigator.share({ title: 'Mindcase challenge', text: challenge.shareText, url: challenge.link });
+    } catch (err) {
+      if (err?.name !== 'AbortError') say('Sharing failed. Try Copy link.', false);
+    }
+  };
+  const groups = challenge.parts.flatMap((part, i) => [
+    i ? el('span', { class: 'sep', 'aria-hidden': 'true' }, '-') : null,
+    el('span', { class: `seg seg-${i}` }, part),
+  ]);
+  return el(
+    'div',
+    { class: 'challenge-box' },
+    el('h3', {}, 'Challenge a friend'),
+    el('p', {}, 'They get the same case, same settings, and see your score at the end.'),
+    el(
+      'div',
+      { class: 'ticket' },
+      el(
+        'div',
+        { class: 'ticket-main' },
+        el('p', { class: 'ticket-label mono' }, 'Case code'),
+        el('p', { class: 'challenge-code mono', 'aria-label': `Case code ${challenge.code}` }, groups),
+        el('p', { class: 'ticket-meta' }, challenge.meta)
+      ),
+      challenge.qr ? el('div', { class: 'ticket-qr' }, qrSvg(challenge.qr, 'QR code: scan to open this challenge'), el('span', { class: 'mono' }, 'Scan to play')) : null
+    ),
+    el(
+      'div',
+      { class: 'actions' },
+      navigator.share && !local ? el('button', { class: 'btn', type: 'button', onclick: send }, 'Send challenge') : null,
+      el('button', { class: 'btn btn-ghost', type: 'button', onclick: copy(challenge.link, 'Challenge link copied.') }, 'Copy link'),
+      el('button', { class: 'btn btn-ghost', type: 'button', onclick: copy(challenge.code, 'Code copied.') }, 'Copy code')
+    ),
+    local
+      ? el('p', { class: 'hint' }, 'This link only opens on this computer until Mindcase is online. For now, friends type the code on their Cases page.')
+      : null
   );
 }

@@ -31,9 +31,16 @@ export function orderLabels(sequence) {
 
 export default {
   id: 'grid-sequence',
+  tag: 'GS', // two letters in challenge codes; never change it
   name: 'Grid Sequence',
   category: 'Memory',
   description: 'Tiles light up one by one. Tap them back in the same order.',
+  // Plain facts on where the skill shows up outside the game.
+  realLife: [
+    'This is a version of the Corsi block-tapping test (Corsi, 1972), the spatial counterpart of digit span. Typical adult spans are 5 to 6 positions.',
+    'Spatial and verbal memory are partly separate systems: people can hold a sequence of places while also holding words (Baddeley & Hitch, 1974).',
+    'Where it is used: retracing a route through a building, an unlock pattern, positions on a board, the order of steps in an assembly.',
+  ],
   instructions: [
     'Watch the tiles light up, then tap them in the same order.',
     'A tile can come back later in the sequence: tap it again when its turn comes.',

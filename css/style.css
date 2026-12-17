@@ -102,11 +102,20 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-rendering: optimizeLegibility;
+  background: var(--bg); /* also behind the over-scroll bounce */
+  /* No double-tap zoom (pinch is off too: see the viewport tag). */
+  touch-action: manipulation;
 }
 
+/* Edge to edge: the page colour runs under the phone's status bar, notch and
+   home bar (viewport-fit=cover), while the padding keeps every word and
+   button out of those strips. The insets are 0 in a normal browser tab. */
 body {
   margin: 0;
   min-height: 100vh;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   color: var(--ink);
   font: 1.0625rem/1.55 var(--font-body);
   background:
@@ -499,6 +508,50 @@ main:focus {
   font-family: var(--font-type);
   font-size: 0.78rem;
   color: var(--accent);
+}
+
+/* "In real life": a short reference note, set apart like a footnote. */
+.real-life {
+  clear: both;
+  max-width: 38rem;
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+}
+.real-life h2,
+.real-life h3 {
+  margin-bottom: 0.6rem;
+  font-family: var(--font-type);
+  font-size: 0.75rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.real-life ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.real-life li {
+  position: relative;
+  padding-left: 1.1rem;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+.real-life li + li {
+  margin-top: 0.55rem;
+}
+.real-life li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.65em;
+  width: 0.4rem;
+  height: 1px;
+  background: var(--rule-strong);
+}
+.topic .real-life {
+  margin: 1.25rem 0;
 }
 
 .current-settings {
@@ -1154,18 +1207,51 @@ body.playing main {
   gap: 0.5rem;
   width: 100%;
 }
+.stepper.big {
+  grid-template-columns: 3.2rem 3.4rem minmax(0, 1fr) 3.4rem 3.2rem;
+}
 .stepper .btn {
   padding: 0;
+  min-height: 3.4rem;
   font-size: 1.4rem;
   letter-spacing: 0;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
-.count-input {
-  width: 100%;
-  padding: 0.6rem 0.25rem !important;
-  font-size: 1.8rem !important;
-  text-align: center;
+/* On touch screens a tapped button would keep its hover colour; show a
+   brief press instead. */
+@media (hover: none) {
+  .stepper .btn:hover {
+    color: var(--accent);
+    background: transparent;
+  }
+  .stepper .btn:active {
+    color: var(--accent-ink);
+    background: var(--accent);
+  }
 }
-.count-form > .btn {
+.stepper.big .btn:first-child,
+.stepper.big .btn:last-child {
+  font-size: 0.95rem;
+}
+/* The count itself: a read-out, not a text field, so no keyboard opens. */
+.count-value {
+  display: grid;
+  place-items: center;
+  min-height: 3.4rem;
+  font-size: 1.9rem;
+  font-variant-numeric: tabular-nums;
+  background: var(--field);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+}
+.count-actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.5rem;
   width: 100%;
 }
 .legend {
@@ -2070,13 +2156,102 @@ tbody th {
 .challenge-box p {
   margin-bottom: 0.6rem;
 }
+/* The challenge ticket: a manila evidence tag with a punched hole, the code
+   in typewriter capitals, and a QR code to scan from the screen. */
+.ticket {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1rem 1.25rem;
+  margin: 0.9rem 0 0.25rem;
+  padding: 1rem 1.1rem 1rem 2.3rem;
+  color: var(--paper-ink);
+  background: linear-gradient(180deg, var(--paper-light), var(--paper));
+  border-radius: 3px 10px 10px 3px;
+  box-shadow: var(--folder-shadow);
+}
+.ticket::before {
+  /* the punched hole, with a reinforcing ring */
+  content: '';
+  position: absolute;
+  left: 0.8rem;
+  top: 50%;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-top: -0.3rem;
+  background: var(--panel);
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--paper-shade);
+}
+.ticket-main {
+  flex: 1;
+  min-width: 0;
+}
+.challenge-box .ticket p {
+  margin: 0;
+}
+.ticket-label {
+  font-size: 0.68rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--paper-muted);
+}
 .challenge-code {
-  display: inline-block;
-  padding: 0.45rem 0.75rem;
-  font-size: 1rem;
-  overflow-wrap: anywhere;
-  border: 1px dashed var(--rule-strong);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.15rem;
+  margin: 0.2rem 0 0.35rem !important;
+  font-size: clamp(1.3rem, 5.4vw, 1.75rem);
+  letter-spacing: 0.08em;
+  line-height: 1.2;
   user-select: all;
+}
+.challenge-code .seg-0 {
+  color: var(--red-ink);
+}
+.challenge-code .sep {
+  color: var(--paper-shade);
+}
+.ticket-meta {
+  font-size: 0.9rem;
+  font-style: italic;
+  color: var(--paper-muted);
+}
+.ticket-qr {
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+  flex: none;
+}
+.ticket-qr .mono {
+  font-size: 0.6rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--paper-muted);
+}
+.qr {
+  display: block;
+  width: 108px;
+  height: 108px;
+}
+.qr-bg {
+  fill: #fbf8f1;
+}
+.qr-ink {
+  fill: #1d1710;
+}
+@media (max-width: 420px) {
+  .ticket {
+    flex-wrap: wrap;
+  }
+  .ticket-qr {
+    width: 100%;
+  }
+  .qr {
+    width: 132px;
+    height: 132px;
+  }
 }
 .hint {
   margin: 0.75rem 0 0;

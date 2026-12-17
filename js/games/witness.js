@@ -338,9 +338,16 @@ export function makeCase(count, choices, format = 'statement') {
 
 export default {
   id: 'witness',
+  tag: 'WS', // two letters in challenge codes; never change it
   name: 'Witness Statement',
   category: 'Recall',
   description: 'Read a statement, an interview, a police report or a text thread. Then it’s taken away and the questions start.',
+  // Plain facts on where the skill shows up outside the game.
+  realLife: [
+    'Memory for events is rebuilt each time it is recalled, and wording changes it: asked how fast cars “smashed” rather than “hit”, people gave higher speeds and some later reported broken glass that was never there (Loftus & Palmer, 1974).',
+    'Forgetting is steepest in the first hours (Ebbinghaus, 1885). Notes written straight away keep details that notes written the next day lose.',
+    'Where it is used: taking a message, a briefing or directions heard once, writing an incident report, giving a statement.',
+  ],
   instructions: [
     'Read carefully before the time runs out, or press I’m ready. Not every sentence matters.',
     'Answer each question from memory. Number keys pick an option.',

@@ -11,9 +11,16 @@ const LETTERS = 'ABCDEFGH';
 
 export default {
   id: 'lineup',
+  tag: 'LU', // two letters in challenge codes; never change it
   name: 'Lineup',
   category: 'Faces',
   description: 'Study the suspects. Later, pick every one of them out of the lineup.',
+  // Plain facts on where the skill shows up outside the game.
+  realLife: [
+    'Mistaken eyewitness identification played a part in about 69% of the US wrongful convictions later overturned by DNA evidence (Innocence Project).',
+    'People are less accurate at recognising faces from groups they have had less contact with: the other-race effect (Meissner & Brigham, 2001).',
+    'Face recognition varies widely between people. London’s Metropolitan Police has used “super-recognisers” to identify suspects in CCTV footage.',
+  ],
   instructions: [
     'Memorise the faces before the time runs out, or press I’m ready.',
     'The lineup shows everyone in black and white, flipped and closer up: recognise the face, not the photo.',

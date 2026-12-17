@@ -66,12 +66,20 @@ export const cardsAtLevel = (level, start, step) => start + (level - 1) * step;
 
 export default {
   id: 'card-count',
+  tag: 'CC', // two letters in challenge codes; never change it
   name: 'Card Count',
   category: 'Attention',
   description: 'Cards are dealt one by one. Keep the running count and call it at the end.',
+  // Plain facts on where the skill shows up outside the game.
+  realLife: [
+    'Hi-Lo is the running count Harvey Dubner published in 1963. Blackjack players use it to track whether the cards left in the shoe are rich in tens and aces, which favours the player.',
+    'Counting in your head is legal in most places; casinos may still refuse to deal to a counter. Using a device to count is a crime in Nevada.',
+    'The underlying skill is updating a total while new items keep arriving. It is the same skill as keeping score, tallying people through a door, counting stock, or tracking which cards have gone in bridge or rummy.',
+  ],
   instructions: [
     'Hi-Lo: 2–6 add one, 7–9 add nothing, tens, faces and aces take one away.',
-    'Call the final count. Each correct call deals a longer hand.',
+    'Set the final count with − and +, then call it. Each correct call deals a longer hand.',
+    'Lost track? Press “Don’t know”. It counts as a miss, so a lucky guess never passes for a count.',
     'Switch to “Add the card values” in Settings for a harder arithmetic drill.',
   ],
   scoreUnit: 'cards',
@@ -117,7 +125,8 @@ export default {
     mount(host, el('div', { class: 'game card-count' }, hud.node, el('div', { class: 'board' }, table, counter), answer.form));
 
     const gone = () => !host.isConnected;
-    const done = () => ({ score: bestCards, metrics: { hands: stairs.trials, misses: stairs.misses, system } });
+    let passes = 0;
+    const done = () => ({ score: bestCards, metrics: { hands: stairs.trials, misses: stairs.misses, passes, system } });
 
     while (!stairs.done) {
       const n = cardsAtLevel(stairs.length, start, step);
@@ -145,13 +154,16 @@ export default {
       table.replaceChildren(pile(n));
       counter.textContent = '';
       hud.say('Your turn', 'What is the final count?');
+      // null = "Don't know": an honest miss, never a lucky guess.
       const given = await answer.ask();
       const correct = given === expected;
       stairs.record(correct);
       if (correct) bestCards = Math.max(bestCards, n);
+      if (given === null) passes++;
 
       answer.hide();
       if (correct) hud.say('Correct', `The count was ${signed(expected, system)}.`, 'ok');
+      else if (given === null) hud.say('Passed', `The count was ${signed(expected, system)}. Counts as a miss.`, 'bad');
       else hud.say('Missed', `The count was ${signed(expected, system)}. You said ${signed(given, system)}.`, 'bad');
       hud.misses(stairs.misses, settings.maxFailures);
       await sleep(correct ? FEEDBACK_MS : FEEDBACK_MS * 1.5);
@@ -188,57 +200,106 @@ function cardFace({ rank, suit }) {
   );
 }
 
-// Answer form: a number field with − / + steppers (phone keyboards often
-// have no minus key) and an optional reminder of the card values.
+// Answer form: a counter set with − / + only, so no phone keyboard opens.
+// Hold a button to keep counting. "Add the card values" totals run into the
+// hundreds, so that system also gets −10 / +10. On a computer, the arrow
+// keys (or + and −) step, digits type a number, Enter calls it.
+// ask() resolves with the number, or null for "Don't know".
 function createAnswerForm(system, showLegend) {
-  const input = el('input', {
-    id: 'count-answer',
-    class: 'count-input mono',
-    type: 'text',
-    inputmode: 'text',
-    autocomplete: 'off',
-    spellcheck: 'false',
-  });
-  const nudge = (d) => () => {
-    input.value = String((parseInt(input.value, 10) || 0) + d);
-    input.focus();
+  const big = system.value === sumValue;
+  let value = 0;
+  let typed = ''; // digits typed on a keyboard since the last step
+  const display = el('output', { class: 'count-value mono', id: 'count-answer', 'aria-live': 'polite', 'aria-label': 'Your count' }, '0');
+  const show = () => (display.textContent = system.value === hiLoValue && value > 0 ? `+${value}` : String(value));
+  const set = (n) => {
+    value = Math.max(-999, Math.min(9999, n));
+    show();
   };
+  const step = (d) => {
+    typed = '';
+    set(value + d);
+  };
+
+  const stepButton = (d, label, text) => {
+    const button = el('button', { class: 'btn btn-ghost', type: 'button', 'aria-label': label }, text);
+    let hold = null;
+    let held = false;
+    const stop = () => {
+      clearTimeout(hold);
+      clearInterval(hold);
+      hold = null;
+    };
+    button.addEventListener('pointerdown', () => {
+      held = false;
+      stop();
+      hold = setTimeout(() => {
+        held = true;
+        hold = setInterval(() => step(d), 90);
+      }, 420);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((type) => button.addEventListener(type, stop));
+    // A long press already counted while held; don't add one more on release.
+    button.addEventListener('click', () => (held ? (held = false) : step(d)));
+    return button;
+  };
+
+  const pass = el('button', { class: 'btn btn-ghost pass', type: 'button' }, 'Don’t know');
   const form = el(
     'form',
     { class: 'count-form', hidden: true },
-    el('label', { for: 'count-answer', class: 'sr-only' }, 'Final count'),
     el(
       'div',
-      { class: 'stepper' },
-      el('button', { class: 'btn btn-ghost', type: 'button', 'aria-label': 'Minus one', onclick: nudge(-1) }, '−'),
-      input,
-      el('button', { class: 'btn btn-ghost', type: 'button', 'aria-label': 'Plus one', onclick: nudge(1) }, '+')
+      { class: `stepper${big ? ' big' : ''}` },
+      big ? stepButton(-10, 'Minus ten', '−10') : null,
+      stepButton(-1, 'Minus one', '−'),
+      display,
+      stepButton(1, 'Plus one', '+'),
+      big ? stepButton(10, 'Plus ten', '+10') : null
     ),
-    el('button', { class: 'btn', type: 'submit' }, 'Call it'),
+    el('div', { class: 'count-actions' }, el('button', { class: 'btn call', type: 'submit' }, 'Call it'), pass),
     showLegend ? el('p', { class: 'legend mono' }, system.legend) : null
   );
 
+  const onKey = (e) => {
+    if (form.hidden || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'ArrowUp' || e.key === 'ArrowRight' || e.key === '+' || e.key === '=') step(1);
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === '-' || e.key === '_') step(-1);
+    else if (/^[0-9]$/.test(e.key)) {
+      typed = (typed + e.key).replace(/^0+(?=\d)/, '').slice(0, 4);
+      set((value < 0 ? -1 : 1) * Number(typed));
+    } else if (e.key === 'Backspace') {
+      typed = typed.slice(0, -1);
+      set((value < 0 ? -1 : 1) * Number(typed || 0));
+    } else return;
+    e.preventDefault();
+  };
+
   return {
     form,
-    hide: () => (form.hidden = true),
+    hide: () => {
+      form.hidden = true;
+      document.removeEventListener('keydown', onKey);
+    },
     ask: () =>
       new Promise((resolve) => {
-        input.value = '0';
+        typed = '';
+        set(0);
         form.hidden = false;
-        input.focus();
-        input.select();
+        document.addEventListener('keydown', onKey);
+        form.querySelector('.call').focus({ preventScroll: true });
+        const finish = (answer) => {
+          form.removeEventListener('submit', onSubmit);
+          pass.removeEventListener('click', onPass);
+          document.removeEventListener('keydown', onKey);
+          resolve(answer);
+        };
         const onSubmit = (e) => {
           e.preventDefault();
-          // Accept "+3", "−3" (typographic minus) and "-3".
-          const n = parseInt(input.value.replace('−', '-').replace('+', ''), 10);
-          if (Number.isNaN(n)) {
-            input.focus();
-            return;
-          }
-          form.removeEventListener('submit', onSubmit);
-          resolve(n);
+          finish(value);
         };
+        const onPass = () => finish(null);
         form.addEventListener('submit', onSubmit);
+        pass.addEventListener('click', onPass);
       }),
   };
 }

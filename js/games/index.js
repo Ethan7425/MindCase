@@ -16,3 +16,7 @@ export const getGame = (id) => games.find((g) => g.id === id) ?? null;
 
 /** "004" for the fourth registered game. */
 export const caseNumber = (game) => String(games.indexOf(game) + 1).padStart(3, '0');
+
+/** The game a decoded challenge code points at (new codes carry a tag). */
+export const challengeGame = (challenge) =>
+  !challenge ? null : challenge.gameId ? getGame(challenge.gameId) : (games.find((g) => g.tag === challenge.tag) ?? null);

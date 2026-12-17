@@ -4,10 +4,10 @@
 
 import { el, add } from '../lib/ui.js';
 import { smiley } from '../lib/smiley.js';
-import { games, getGame, caseNumber } from '../games/index.js';
+import { games, getGame, challengeGame, caseNumber } from '../games/index.js';
 import { dayKey, dayNumber, dailyGameIds, dailyResults, currentStreak, longDate } from '../lib/daily.js';
 import { liveCountdown } from '../lib/countdown.js';
-import { formatScore, points, decodeChallenge } from '../lib/share.js';
+import { formatScore, points, decodeChallenge, codeFromText } from '../lib/share.js';
 import { bestScore, getProfile, getSessions } from '../storage.js';
 
 export function render(view) {
@@ -91,7 +91,7 @@ function today(name) {
 // ---- Challenge code ----------------------------------------------------------
 
 function challengeForm() {
-  const input = el('input', { id: 'challenge-code', type: 'text', placeholder: 'digit-span~kf12az~9~Sam', autocomplete: 'off', spellcheck: false });
+  const input = el('input', { id: 'challenge-code', type: 'text', placeholder: 'CC-1KQM-2XD-18', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false });
   const status = el('span', { class: 'status bad', role: 'status' });
   const form = el(
     'form',
@@ -104,13 +104,12 @@ function challengeForm() {
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     // Accept a whole pasted link as well as the bare code.
-    const code = input.value.trim().split('#/challenge/').pop();
-    const challenge = decodeChallenge(code);
-    if (!challenge || !getGame(challenge.gameId)) {
+    const code = codeFromText(input.value);
+    if (!challengeGame(decodeChallenge(code))) {
       status.textContent = 'That code doesn’t match any case.';
       return;
     }
-    location.hash = `#/challenge/${code}`;
+    location.hash = `#/c/${code}`;
   });
   return el('section', { class: 'challenge-entry' }, form);
 }

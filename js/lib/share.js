@@ -37,45 +37,97 @@ export function dailyText({ number, rows, streak, link }) {
 }
 
 /** Text for one result, optionally against a friend's. */
-export function resultText({ game, score, name, rival, link }) {
+export function resultText({ game, score, name, rival, link, code }) {
   const lines = [`Mindcase · ${game.name}`];
   if (rival) lines.push(`${bar(points(game, rival.score))} ${rival.name} · ${formatScore(game, rival.score)}`);
   lines.push(`${bar(points(game, score))} ${name || 'Me'} · ${formatScore(game, score)}`);
   if (link) lines.push(`Same case, your turn: ${link}`);
+  else if (code) lines.push(`Same case, your turn: open Mindcase and enter ${code}`);
   return lines.join('\n');
 }
 
 // ---- Challenge codes ------------------------------------------------------
-// "digit-span~kf12az~9~Ana_Lee": game id, seed (base 36), score, name
-// (spaces as underscores). Short enough to read out loud, and it survives
-// any chat app untouched. The name may be empty.
+// "CC-7KQM-2XD-18-Ana_Lee": game tag, seed (7 characters in Crockford's
+// base 32, no I, L, O or U, so it reads aloud and types without mix-ups),
+// score, then the sender's name. Case doesn't matter, and O/I/L typed by
+// mistake are read as 0/1/1. Older codes ("digit-span~kf12az~9~Sam") still open.
 
 const NAME_MAX = 24;
-const cleanName = (name) => String(name ?? '').replace(/[~\s]+/g, ' ').trim().slice(0, NAME_MAX);
+const B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const cleanName = (name) =>
+  String(name ?? '')
+    .replace(/[~%#/?\s_]+/g, ' ')
+    .trim()
+    .slice(0, NAME_MAX);
 
-export function encodeChallenge({ gameId, seed, score, name }) {
-  return [gameId, (seed >>> 0).toString(36), String(score), encodeURIComponent(cleanName(name).replace(/ /g, '_'))].join('~');
+function seedText(seed) {
+  let n = seed >>> 0;
+  let out = '';
+  for (let i = 0; i < 7; i++) {
+    out = B32[n % 32] + out;
+    n = Math.floor(n / 32);
+  }
+  return out;
 }
 
-/** Returns { gameId, seed, score, name } or null if the code is malformed. */
+function seedValue(text) {
+  const clean = text.toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1');
+  let n = 0;
+  for (const ch of clean) {
+    const d = B32.indexOf(ch);
+    if (d < 0) return null;
+    n = n * 32 + d;
+  }
+  return n <= 0xffffffff ? n : null;
+}
+
+/** The code's parts, for display: ['CC', '7KQM', '2XD', '18'] (+ name). */
+export function challengeParts({ tag, seed, score }) {
+  const s = seedText(seed);
+  return [tag.toUpperCase(), s.slice(0, 4), s.slice(4), String(score)];
+}
+
+export function encodeChallenge({ tag, seed, score, name }) {
+  const who = cleanName(name).replace(/ /g, '_');
+  return [...challengeParts({ tag, seed, score }), ...(who ? [who] : [])].join('-');
+}
+
+/**
+ * Returns { tag, seed, score, name } (or, for an old code, { gameId, … }),
+ * or null if the code is malformed.
+ */
 export function decodeChallenge(code) {
-  const parts = String(code ?? '').trim().split('~');
-  if (parts.length < 3 || parts.length > 4) return null;
-  const [gameId, seedText, scoreText, nameText = ''] = parts;
-  if (!/^[\w-]+$/.test(gameId) || !/^[0-9a-z]{1,7}$/.test(seedText) || !/^\d{1,4}$/.test(scoreText)) return null;
-  const seed = parseInt(seedText, 36);
-  if (seed > 0xffffffff) return null;
-  let name;
+  let text = String(code ?? '').trim();
   try {
-    name = cleanName(decodeURIComponent(nameText).replace(/_/g, ' '));
+    text = decodeURIComponent(text);
   } catch {
     return null;
   }
+  if (text.includes('~')) return decodeOld(text);
+  const [tag, s1, s2, scoreText, ...rest] = text.split('-');
+  if (!tag || !/^[a-z]{2}$/i.test(tag) || !/^\w{4}$/.test(s1 ?? '') || !/^\w{3}$/.test(s2 ?? '') || !/^\d{1,4}$/.test(scoreText ?? '')) return null;
+  const seed = seedValue(s1 + s2);
+  if (seed === null) return null;
+  const name = cleanName(rest.join('-').replace(/_/g, ' '));
+  return { tag: tag.toUpperCase(), seed, score: Number(scoreText), name: name || 'A friend' };
+}
+
+function decodeOld(text) {
+  const parts = text.split('~');
+  if (parts.length < 3 || parts.length > 4) return null;
+  const [gameId, seedText36, scoreText, nameText = ''] = parts;
+  if (!/^[\w-]+$/.test(gameId) || !/^[0-9a-z]{1,7}$/.test(seedText36) || !/^\d{1,4}$/.test(scoreText)) return null;
+  const seed = parseInt(seedText36, 36);
+  if (seed > 0xffffffff) return null;
+  const name = cleanName(nameText.replace(/_/g, ' '));
   return { gameId, seed, score: Number(scoreText), name: name || 'A friend' };
 }
 
 /** Full link to a challenge, built on wherever the app is being served. */
-export const challengeLink = (code, base) => `${base}#/challenge/${code}`;
+export const challengeLink = (code, base) => `${base}#/c/${encodeURI(code)}`;
+
+/** Pulls the code out of a pasted link, or returns the text as it is. */
+export const codeFromText = (text) => String(text ?? '').trim().split(/#\/(?:c|challenge)\//).pop();
 
 /** Links only reach friends when the app is online, not on this computer. */
 export const isLocalAddress = (hostname) => /^(localhost|127\.|0\.0\.0\.0|\[::1\]|$)/.test(hostname);

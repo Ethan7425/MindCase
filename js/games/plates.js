@@ -129,9 +129,16 @@ export function makeQuestions(cars, count, choices = 4, style = 'classic') {
 
 export default {
   id: 'plates',
+  tag: 'PL', // two letters in challenge codes; never change it
   name: 'Plates',
   category: 'Observation',
   description: 'A stakeout. Cars drive past one by one: read their plates, then answer for each car.',
+  // Plain facts on where the skill shows up outside the game.
+  realLife: [
+    'Witnesses to hit-and-runs often recall only part of a plate. Police can search a partial plate combined with the colour and type of car.',
+    'A plate is easier to hold as two chunks (7KTR · 218) than as seven separate characters. Saying it under your breath in the same rhythm helps it stick.',
+    'Plate formats avoid look-alike characters: UK plates do not use I or Q among the random letters, and this game leaves out I and O for the same reason.',
+  ],
   instructions: [
     'Watch the street. Each car slows down in front of you, then drives on.',
     'Read the plate, and tie it to the car: its colour, its shape, and when it passed.',

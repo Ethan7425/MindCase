@@ -102,9 +102,16 @@ export function applyChanges(scene, cellCount, changeCount, types = CHANGE_TYPES
 
 export default {
   id: 'scene-change',
+  tag: 'SC', // two letters in challenge codes; never change it
   name: 'Scene Change',
   category: 'Observation',
   description: 'Study a scene, wait through the blank, then mark every cell that changed.',
+  // Plain facts on where the skill shows up outside the game.
+  realLife: [
+    'Change blindness: large changes go unnoticed when a brief blank interrupts the view (Rensink, O’Regan & Clark, 1997). Without the blank, the change would draw the eye on its own.',
+    'Visual working memory keeps about 4 objects from one view to the next (Luck & Vogel, 1997), so sweeping the scene region by region finds more than looking at it as a whole.',
+    'Where it is used: comparing two versions of a layout or photo, checking a room or a shelf for what has moved, reviewing security footage.',
+  ],
   instructions: [
     'Study the board. It goes dark, then comes back with a few changes.',
     'Objects can appear, vanish, move or change colour. A move changes two cells.',

@@ -1,7 +1,7 @@
 // Play flow, shared by the three ways of opening a file:
 //   practice   #/play/<id>          your own settings, play as often as you like
 //   daily      #/daily/<id>         today's seed, standard settings, one attempt
-//   challenge  #/challenge/<code>   a friend's seed and score, standard settings
+//   challenge  #/c/<code> (older links: #/challenge/<code>)   a friend's seed and score, standard settings
 // Each goes brief -> game (in a stage, with Quit) -> result.
 // A session is saved only if the stage is still in the document when the
 // game's run() resolves; quitting or navigating away detaches it.
@@ -9,12 +9,12 @@
 import { el, svg, mount } from '../lib/ui.js';
 import { smiley } from '../lib/smiley.js';
 import { useSeed, newSeed } from '../lib/random.js';
-import { games, getGame, caseNumber } from '../games/index.js';
+import { games, getGame, caseNumber, challengeGame } from '../games/index.js';
 import { currentSettings, defaultSettings } from '../lib/settings.js';
 import { dayKey, dayNumber, dailyGameIds, dailySeed, dailyResults } from '../lib/daily.js';
-import { formatScore, points, resultText, encodeChallenge, decodeChallenge, challengeLink } from '../lib/share.js';
+import { formatScore, points, resultText, encodeChallenge, decodeChallenge, challengeLink, challengeParts, isLocalAddress } from '../lib/share.js';
 import { shareSheet } from '../lib/shareSheet.js';
-import { previewFigure } from '../lib/hud.js';
+import { previewFigure, realLifeNotes } from '../lib/hud.js';
 import { sfx, toggleSound, soundLevel } from '../lib/sound.js';
 import { standing, ordinal, round1, trendLine } from '../lib/history.js';
 import { addSession, bestScore, getProfile, getSessions } from '../storage.js';
@@ -43,7 +43,7 @@ export function renderDaily(view, [gameId]) {
 
 export function renderChallenge(view, [code]) {
   const challenge = decodeChallenge(code);
-  const game = challenge && getGame(challenge.gameId);
+  const game = challengeGame(challenge);
   if (!game) return showBadChallenge(view);
   showBrief(view, game, {
     kind: 'challenge',
@@ -132,7 +132,8 @@ function showBrief(view, game, mode) {
         { class: 'brief-foot' },
         actions,
         el('p', { class: 'best-line' }, el('span', { class: 'label' }, 'Personal best'), el('span', { class: 'num' }, formatScore(game, best)))
-      )
+      ),
+      realLifeNotes(game)
     )
   );
   if (!closedToday) start.focus({ preventScroll: true }); // keep the title and back link in view
@@ -422,8 +423,9 @@ function dailyNext(day) {
 // on standard settings, because the code doesn't carry custom ones.
 function singleShare(game, mode, session, name) {
   const standard = JSON.stringify(session.settings) === JSON.stringify(defaultSettings(game));
-  const code = standard ? encodeChallenge({ gameId: game.id, seed: session.seed, score: session.score, name }) : null;
-  const link = code ? challengeLink(code, location.origin + location.pathname) : null;
+  const code = standard ? encodeChallenge({ tag: game.tag, seed: session.seed, score: session.score, name }) : null;
+  const link = code && !isLocalAddress(location.hostname) ? challengeLink(code, location.origin + location.pathname) : null;
+  const localLink = code ? challengeLink(code, location.origin + location.pathname) : null;
   const rival = mode.kind === 'challenge' ? mode.rival : null;
   const rows = [
     ...(rival ? [{ label: rival.name, value: formatScore(game, rival.score), points: points(game, rival.score) }] : []),
@@ -437,11 +439,21 @@ function singleShare(game, mode, session, name) {
       rows,
       total: { num: String(session.score), unit: game.scoreUnit === '%' ? 'percent' : game.scoreUnit },
       stamp: rival ? (session.score > rival.score ? 'Outsmarted' : session.score < rival.score ? 'Beaten' : 'Dead heat') : 'Case closed',
-      footer: code ? `Same case for you: ${code}` : 'mindcase',
+      footer: code ? `Case code ${code}` : 'mindcase',
+      qr: link,
     },
-    text: resultText({ game, score: session.score, name, rival, link }),
+    text: resultText({ game, score: session.score, name, rival, link, code }),
     filename: `mindcase-${game.id}-${session.score}.png`,
-    challenge: code ? { code, link } : null,
+    challenge: code
+      ? {
+          code,
+          parts: challengeParts({ tag: game.tag, seed: session.seed, score: session.score }),
+          link: link ?? localLink,
+          qr: link,
+          meta: `${game.name} · ${formatScore(game, session.score)}${name ? ` · from ${name}` : ''}`,
+          shareText: `${name || 'A friend'} scored ${formatScore(game, session.score)} on ${game.name} in Mindcase. Same case, your turn:`,
+        }
+      : null,
   });
   if (code && !name) {
     sheet.querySelector('.challenge-box')?.append(

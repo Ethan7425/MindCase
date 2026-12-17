@@ -14,9 +14,16 @@ const FEEDBACK_MS = 1200;
 
 export default {
   id: 'digit-span',
+  tag: 'DS', // two letters in challenge codes; never change it
   name: 'Digit Span',
   category: 'Memory',
   description: 'Digits flash one at a time. Type them back in order, or reversed.',
+  // Plain facts on where the skill shows up outside the game.
+  realLife: [
+    'Digit span is a standard clinical measure of short-term verbal memory; it is one of the subtests of the Wechsler intelligence scales.',
+    'Most adults repeat about 7 digits forwards (Miller, 1956). Underneath, pure storage is closer to 4 chunks (Cowan, 2001): 0612 448 803 is three chunks, not ten digits.',
+    'Where it is used: holding a phone number, an order number or a two-factor code long enough to type it somewhere else.',
+  ],
   instructions: [
     'Watch the digits, then type them back and press Enter.',
     'Each correct answer adds a digit; a miss takes one away.',

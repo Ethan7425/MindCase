@@ -17,7 +17,7 @@ Seven short training games for memory, attention and observation, dressed as cas
 - **Today's case** (top of the home page). Three files picked from the cabinet for the day, the same three with the same digits, cards, faces and statements for everyone. Standard settings, one counted attempt each (your first finished run). A new case opens at 00:00 UTC. Closing all three on consecutive days builds a streak.
 - **Points.** Each file is worth up to 100 points so different games add up: percent scores count as they are, span games score against `topScore` (12 digits, 12 tiles, 40 cards = 100).
 - **Sharing.** Every result has a Share panel: a 1080×1350 picture of the case file, a few lines of text that paste cleanly into any chat (`▰▰▰▰▰▰▰▱▱▱ Digit Span · 9 digits`), and Share, Copy text and Save image buttons.
-- **Challenges.** A file played on standard settings gives a challenge code such as `digit-span~kf12az~9~Sam` (game, seed, score, name) and a link. A friend who opens it plays the identical case and sees both scores side by side, then can send theirs back. Links only reach other people once the folder is hosted online (any static host, e.g. GitHub Pages, works). On `localhost`, friends with their own copy paste the code into the box on the Cases page.
+- **Challenges.** A file played on standard settings gives a challenge code such as `DS-1KQM-2XD-9-Sam` (game, the case in two groups, score, name), a link and, once online, a QR code on screen and in the share picture. Codes skip look-alike letters (I, L, O, U) and ignore case, so they can be read out loud; older `digit-span~kf12az~9~Sam` codes still open. A friend who opens it plays the identical case and sees both scores side by side, then can send theirs back. Links only reach other people once the folder is hosted online (any static host, e.g. GitHub Pages, works). On `localhost`, friends with their own copy paste the code into the box on the Cases page.
 - **Practice.** All seven files, any time, with your own settings.
 - **Your record.** Every result is set against your own past runs of that file: its rank, your recent average (and how far above or below it you are), your best, and a trend line of the last twelve runs.
 - **Sound.** Synthesised in the browser as you play (no audio files): typewriter keys, cards on felt, a camera shutter, paper sliding, cars passing left to right, a rubber stamp, a desk bell for a record. On, Quiet or Off in Settings, and a Sound button during games.
@@ -75,7 +75,7 @@ js/lib/hud.js           the shared in-game header: progress, misses, step + prom
                         previewFrame()/previewFigure() for the miniatures on the brief and How to play
 js/lib/random.js        the single (seedable) source of randomness; useSeed(), hashString()
 js/lib/daily.js         which files are in a day's case, seeds, streaks, dates (pure)
-js/lib/share.js         points, share text, challenge codes (pure)
+js/lib/share.js         points, share text, challenge codes like CC-1KQM-2XD-18-Sam (pure)
 js/lib/shareSheet.js    draws the share picture (canvas) and builds the Share panel
 js/lib/prefs.js         app-wide preferences (theme, sound); keeps the phone's theme-color in step
 js/lib/settings.js      currentSettings(game), defaultSettings(game), validation/clamping
@@ -86,6 +86,7 @@ js/lib/history.js       standing(): how a score compares with your past runs (pu
 js/lib/sound.js         synthesised sound effects (Web Audio), sfx(name), click sounds
 js/lib/countdown.js     the ticking clock to the next daily case
 js/lib/pwa.js           registers sw.js, the update note, the Install panel on Settings
+js/lib/qr.js            QR code encoder (pure) for challenge links on screen and in the share picture
 js/lib/photos.js        the Lineup photo catalogue (tags per face) and look-alike lineup picking (pure)
 js/lib/smiley.js        the painted red smiley
 js/games/index.js       registry of games, caseNumber()
@@ -107,7 +108,7 @@ assets/faces/NN.jpg     102 Lineup portraits, 288 px (~2 MB in all)
 assets/icons/           app icon: icon.svg (also the favicon) + PNGs (192, 512, maskable 512, Apple 180, 32)
 ```
 
-Routes: `#/` (home), `#/daily` (today's report), `#/daily/<gameId>`, `#/challenge/<code>`, `#/play/<gameId>` (practice), `#/how`, `#/settings` (or `#/settings/<gameId>` to jump to one case), `#/profile`. Unknown routes redirect to `#/`.
+Routes: `#/` (home), `#/daily` (today's report), `#/daily/<gameId>`, `#/c/<code>` (older links: `#/challenge/<code>`), `#/play/<gameId>` (practice), `#/how`, `#/settings` (or `#/settings/<gameId>` to jump to one case), `#/profile`. Unknown routes redirect to `#/`.
 
 ## The game contract
 
@@ -116,11 +117,13 @@ Every game module default-exports an object like this:
 ```js
 export default {
   id: 'digit-span',          // unique; used in URLs and storage keys
+  tag: 'DS',                 // two capitals, unique; starts challenge codes. Never change it
   name: 'Digit Span',
   description: '...',        // one line, shown on the card and in Settings
   scoreUnit: 'digits',       // shown after the score; higher is always better
   category: 'Memory',        // optional: small label on the case file
   instructions: ['...'],     // optional: numbered steps on the brief screen
+  realLife: ['...'],         // optional: "In real life" facts on the brief and How to play
   preview() { return previewFrame(step, prompt, ...board); }, // optional: inert miniature of the game
   topScore: 12,              // optional: score worth 100 points (default 100, right for % games)
   settings: [                // the Settings page is generated from this list
@@ -157,7 +160,7 @@ Rules:
    import myGame from './myGame.js';
    export const games = [digitSpan, gridSequence, sceneChange, myGame];
    ```
-3. Add `js/games/myGame.js` to `APP_FILES` in `sw.js` and change `VERSION`, so installed copies get it.
+3. Give it a new two-letter `tag`, add `js/games/myGame.js` to `APP_FILES` in `sw.js` and change `VERSION`, so installed copies get it.
 
 That's all. The home card, How to play, the Settings section, the play flow, sharing and challenges, session logging, the Record page and export all pick it up automatically. It also joins the pool for daily cases, which reshuffles the daily picks from then on, so everyone comparing scores should run the same version.
 

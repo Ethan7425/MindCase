@@ -108,3 +108,14 @@ export function previewFigure(game) {
   if (!game.preview) return null;
   return el('figure', { class: 'preview-figure' }, game.preview(), el('figcaption', {}, 'What it looks like'));
 }
+
+/** "In real life": a game's plain facts about where the skill is used. */
+export function realLifeNotes(game, heading = 'h2') {
+  if (!game.realLife?.length) return null;
+  return el(
+    'section',
+    { class: 'real-life', 'aria-label': `${game.name} in real life` },
+    el(heading, {}, 'In real life'),
+    el('ul', {}, game.realLife.map((line) => el('li', {}, line)))
+  );
+}
