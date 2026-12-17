@@ -10,6 +10,7 @@ import { games, caseNumber } from '../games/index.js';
 import { currentSettings, resolveSettings } from '../lib/settings.js';
 import { setSettings, resetSettings, setPrefs, resetPrefs } from '../storage.js';
 import { PREFS_SCHEMA, currentPrefs, applyPrefs } from '../lib/prefs.js';
+import { installPanel } from '../lib/pwa.js';
 
 function gameSection(game) {
   return {
@@ -73,7 +74,8 @@ export function render(view, [focusId] = []) {
       el('h1', {}, 'Settings'),
       el('p', { class: 'muted' }, 'Game settings apply to practice. The daily case and challenges always use the standard settings, so scores stay comparable.')
     ),
-    el('div', { class: 'settings-layout' }, index, el('div', { class: 'settings-forms' }, sections.map(renderSection)))
+    el('div', { class: 'settings-layout' }, index, el('div', { class: 'settings-forms' }, sections.map(renderSection))),
+    installPanel()
   );
 
   if (focusId) requestAnimationFrame(() => scrollToSection(focusId));

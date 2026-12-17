@@ -38,9 +38,22 @@ python3 -m http.server
 
 Then open <http://localhost:8000>.
 
+## Installing it on a phone (PWA)
+
+Once the folder is hosted over HTTPS (GitHub Pages works as is, at a domain root or under `/repo-name/`), Mindcase installs like an app and works offline:
+
+- **Android / Chrome / Edge:** the browser offers *Install app*, or use **Settings › Install Mindcase** in the app.
+- **iPhone / iPad:** in Safari, Share › **Add to Home Screen**. The Settings page shows these steps.
+
+The first visit stores the whole app, including all Lineup photos (about 2.3 MB), so it then opens and plays with no connection, daily case included: the daily case is worked out on the device from the date. Progress lives in that device's storage, as in the browser; the installed app and the browser tab on iOS keep separate records.
+
+**Releasing an update:** change `VERSION` at the top of `sw.js` (any new text, e.g. the date). Without that, installed copies keep the old files. Players with the app open see *"A new edition of Mindcase is on file · Reload"*; everyone else gets it next launch. If you add, rename or remove a file, update `APP_FILES` in `sw.js` (or `FACE_COUNT` for faces); the tests fail until you do.
+
+The service worker is switched off on `localhost`, so local testing with `start.command` always shows your latest edits.
+
 ## Tests
 
-Pure-logic tests (staircase, settings clamping, scene changes, card counting, witness accounts in every format, photo lineups, plates and stakeout questions, your record against past runs, scoring, the game contract, seeded randomness, the daily case and streaks, share text and challenge codes) use Node's built-in test runner, with no packages to install. Node 22 or newer:
+Pure-logic tests (staircase, settings clamping, scene changes, card counting, witness accounts in every format, photo lineups, plates and stakeout questions, your record against past runs, scoring, the game contract, seeded randomness, the daily case and streaks, share text and challenge codes) and the offline file list and manifest use Node's built-in test runner, with no packages to install. Node 22 or newer:
 
 ```sh
 node --test tests/*.test.mjs
@@ -50,7 +63,9 @@ node --test tests/*.test.mjs
 
 ```
 start.command           macOS double-click launcher (serves the folder, opens the browser)
-index.html              page shell: logo, top bar, <main id="view">, file:// warning
+index.html              page shell: logo, top bar, <main id="view">, file:// warning, app icons
+manifest.webmanifest    install details: name, icons, colours, shortcuts
+sw.js                   service worker: stores every file for offline play; VERSION + APP_FILES
 css/style.css           all styles; colours and fonts are CSS variables at the top (night + daylight)
 js/app.js               hash router + nav highlighting
 js/storage.js           the ONLY file that touches localStorage
@@ -62,7 +77,7 @@ js/lib/random.js        the single (seedable) source of randomness; useSeed(), h
 js/lib/daily.js         which files are in a day's case, seeds, streaks, dates (pure)
 js/lib/share.js         points, share text, challenge codes (pure)
 js/lib/shareSheet.js    draws the share picture (canvas) and builds the Share panel
-js/lib/prefs.js         app-wide preferences (theme)
+js/lib/prefs.js         app-wide preferences (theme, sound); keeps the phone's theme-color in step
 js/lib/settings.js      currentSettings(game), defaultSettings(game), validation/clamping
 js/lib/staircase.js     createStaircase(): adaptive length tracker
 js/lib/marks.js         scoreMarks(), meanScore(): scoring for "mark what applies" rounds
@@ -70,6 +85,7 @@ js/lib/quiz.js          askQuestion(): multiple choice with number keys (Witness
 js/lib/history.js       standing(): how a score compares with your past runs (pure)
 js/lib/sound.js         synthesised sound effects (Web Audio), sfx(name), click sounds
 js/lib/countdown.js     the ticking clock to the next daily case
+js/lib/pwa.js           registers sw.js, the update note, the Install panel on Settings
 js/lib/photos.js        the Lineup photo catalogue (tags per face) and look-alike lineup picking (pure)
 js/lib/smiley.js        the painted red smiley
 js/games/index.js       registry of games, caseNumber()
@@ -88,6 +104,7 @@ js/pages/settings.js    settings forms generated from each game's schema
 js/pages/profile.js     Record: name, streaks, progress, recent sessions, export, delete
 tests/*.test.mjs        node --test
 assets/faces/NN.jpg     102 Lineup portraits, 288 px (~2 MB in all)
+assets/icons/           app icon: icon.svg (also the favicon) + PNGs (192, 512, maskable 512, Apple 180, 32)
 ```
 
 Routes: `#/` (home), `#/daily` (today's report), `#/daily/<gameId>`, `#/challenge/<code>`, `#/play/<gameId>` (practice), `#/how`, `#/settings` (or `#/settings/<gameId>` to jump to one case), `#/profile`. Unknown routes redirect to `#/`.
@@ -140,6 +157,7 @@ Rules:
    import myGame from './myGame.js';
    export const games = [digitSpan, gridSequence, sceneChange, myGame];
    ```
+3. Add `js/games/myGame.js` to `APP_FILES` in `sw.js` and change `VERSION`, so installed copies get it.
 
 That's all. The home card, How to play, the Settings section, the play flow, sharing and challenges, session logging, the Record page and export all pick it up automatically. It also joins the pool for daily cases, which reshuffles the daily picks from then on, so everyone comparing scores should run the same version.
 

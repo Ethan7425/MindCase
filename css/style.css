@@ -2630,6 +2630,55 @@ tbody th {
   margin: 0 0 0.5rem;
 }
 
+/* ------------------------------------------------------ installed app --- */
+
+.install-panel {
+  margin-top: 2.5rem;
+}
+.install-panel p:last-child {
+  margin-bottom: 0;
+}
+.install-steps {
+  margin: 0;
+  padding-left: 1.3rem;
+}
+.install-steps li + li {
+  margin-top: 0.35rem;
+}
+
+/* "A new edition is on file": pinned to the bottom, clear of the home bar. */
+.app-note {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  z-index: 50;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 1rem;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  padding: 0.75rem 1rem;
+  transform: translateX(-50%);
+  background: var(--panel-raised);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--folder-shadow);
+  font-family: var(--font-type);
+  font-size: 0.85rem;
+  animation: note-in 0.35s ease-out;
+}
+.app-note .btn {
+  padding: 0.45rem 0.9rem;
+}
+@keyframes note-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 0.75rem);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -31,5 +31,8 @@ export const currentPrefs = () => resolveSettings(PREFS_SCHEMA, getPrefs());
 
 /** Put the preferences on <html> so CSS can follow them. */
 export function applyPrefs() {
-  document.documentElement.dataset.theme = currentPrefs().theme;
+  const { theme } = currentPrefs();
+  document.documentElement.dataset.theme = theme;
+  // The phone's status bar and app switcher follow the page colour (--bg).
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'day' ? '#ebe5d8' : '#0f0d0b');
 }

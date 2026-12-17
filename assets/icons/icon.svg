@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+  <radialGradient id="lamp" cx="50%" cy="18%" r="75%">
+    <stop offset="0" stop-color="#3a2a17"/><stop offset="0.55" stop-color="#17120d"/><stop offset="1" stop-color="#0f0d0b"/>
+  </radialGradient>
+  <linearGradient id="front" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#efe3c3"/><stop offset="1" stop-color="#d9c48f"/>
+  </linearGradient>
+  <filter id="paint" x="-10%" y="-10%" width="120%" height="120%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="3" seed="7"/>
+    <feDisplacementMap in="SourceGraphic" scale="5"/>
+  </filter>
+  <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+    <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000" flood-opacity="0.65"/>
+  </filter>
+</defs>
+<rect width="512" height="512" fill="url(#lamp)"/>
+<g transform="translate(256 262) scale(1) rotate(-4) translate(-256 -262)" filter="url(#shadow)">
+  <!-- back of the folder with its tab -->
+  <path d="M84 132 Q84 116 100 116 L200 116 Q212 116 218 126 L228 142 L412 142 Q428 142 428 158 L428 404 L84 404 Z" fill="#b89d62"/>
+  <!-- a sheet poking out -->
+  <rect x="112" y="150" width="292" height="80" rx="3" fill="#f6f1e4"/>
+  <path d="M136 176 H330 M136 196 H372" stroke="#b9ad93" stroke-width="6" stroke-linecap="round"/>
+  <!-- front flap -->
+  <path d="M76 190 Q76 176 90 176 L422 176 Q436 176 436 190 L436 398 Q436 412 422 412 L90 412 Q76 412 76 398 Z" fill="url(#front)"/>
+  <path d="M76 190 Q76 176 90 176 L422 176 Q436 176 436 190" fill="none" stroke="#fff6dc" stroke-width="3" opacity="0.7"/>
+  <!-- the calling card -->
+  <g transform="translate(174 198) scale(0.82)">
+<g filter="url(#paint)" fill="#a81b18" stroke="#a81b18" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M100 23 C143 22 178 57 177 100 C176 144 142 178 99 177 C56 176 22 143 23 99 C24 58 56 24 106 21" fill="none" stroke-width="15"/>
+  <path d="M60 40 C82 25 128 24 152 44 C171 62 176 86 172 112" fill="none" stroke-width="7" transform="translate(1.5 -2)"/>
+  <ellipse cx="76" cy="76" rx="9" ry="18" transform="rotate(-4 76 76)" stroke="none"/>
+  <ellipse cx="124" cy="75" rx="9" ry="18" transform="rotate(5 124 75)" stroke="none"/>
+  <path d="M49 102 C60 152 140 154 151 100" fill="none" stroke-width="15"/>
+  <circle cx="49" cy="101" r="8.5" stroke="none"/><circle cx="151" cy="99" r="8.5" stroke="none"/>
+  <path d="M23 110 C23.7 122 22.1 131 23.3 140" stroke-width="3.5"/><ellipse cx="23.3" cy="140.7" rx="2.625" ry="3.3249999999999997" stroke="none"/><path d="M58 163 C58.7 184.6 57.1 200.8 58.3 217" stroke-width="4.5"/><ellipse cx="58.3" cy="217.9" rx="3.375" ry="4.2749999999999995" stroke="none"/><path d="M82 174 C82.7 185.2 81.1 193.6 82.3 202" stroke-width="3.5"/><ellipse cx="82.3" cy="202.7" rx="2.625" ry="3.3249999999999997" stroke="none"/><path d="M104 176 C104.7 204 103.1 225 104.3 246" stroke-width="5"/><ellipse cx="104.3" cy="247" rx="3.75" ry="4.75" stroke="none"/><path d="M128 171 C128.7 179.8 127.1 186.4 128.3 193" stroke-width="3.5"/><ellipse cx="128.3" cy="193.7" rx="2.625" ry="3.3249999999999997" stroke="none"/><path d="M150 158 C150.7 174.8 149.1 187.4 150.3 200" stroke-width="4"/><ellipse cx="150.3" cy="200.8" rx="3" ry="3.8" stroke="none"/><path d="M176 114 C176.7 121.2 175.1 126.6 176.3 132" stroke-width="3"/><ellipse cx="176.3" cy="132.6" rx="2.25" ry="2.8499999999999996" stroke="none"/><path d="M79 138 C79.7 146.8 78.1 153.4 79.3 160" stroke-width="3.5"/><ellipse cx="79.3" cy="160.7" rx="2.625" ry="3.3249999999999997" stroke="none"/><path d="M119 140 C119.7 155.2 118.1 166.6 119.3 178" stroke-width="4"/><ellipse cx="119.3" cy="178.8" rx="3" ry="3.8" stroke="none"/><path d="M76 92 C76.7 97.6 75.1 101.8 76.3 106" stroke-width="3"/><ellipse cx="76.3" cy="106.6" rx="2.25" ry="2.8499999999999996" stroke="none"/><path d="M125 91 C125.7 101.4 124.1 109.2 125.3 117" stroke-width="3.5"/><ellipse cx="125.3" cy="117.7" rx="2.625" ry="3.3249999999999997" stroke="none"/>
+</g></g>
+</g>
+</svg>

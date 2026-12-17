@@ -10,6 +10,7 @@ import * as settings from './pages/settings.js';
 import * as profile from './pages/profile.js';
 import { applyPrefs } from './lib/prefs.js';
 import { initSound } from './lib/sound.js';
+import { registerWorker } from './lib/pwa.js';
 
 const routes = [
   { pattern: /^\/$/, render: home.render, nav: 'home' },
@@ -57,6 +58,7 @@ function highlightNav(name) {
 
 applyPrefs();
 initSound();
+registerWorker();
 window.addEventListener('hashchange', router);
 router();
 // Tells the boot check in index.html that the module app started.
