@@ -170,6 +170,25 @@ code {
   color: var(--accent);
 }
 
+/* "← All cases" at the top of a case brief. */
+.back-link {
+  display: inline-flex;
+  gap: 0.45rem;
+  align-items: center;
+  margin: -0.4rem 0 1.1rem;
+  padding: 0.3rem 0;
+  font-family: var(--font-type);
+  font-size: 0.74rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--muted);
+}
+.back-link:hover,
+.back-link:focus-visible {
+  color: var(--accent);
+}
+
 /* -------------------------------------------------------------- header --- */
 
 .topbar {
@@ -456,6 +475,7 @@ main:focus {
   color: var(--ink);
 }
 .procedure {
+  display: flow-root; /* sits beside a floated preview instead of under it */
   max-width: 38rem;
   margin: 1.5rem 0;
   padding: 0;
@@ -923,6 +943,18 @@ body.playing main {
   color: var(--ok);
   border: 3px dashed var(--ok);
 }
+.tile.answer.wrong {
+  color: var(--accent-ink);
+}
+.tile.multi {
+  font-size: clamp(0.8rem, 3.8vw, 1.2rem);
+  line-height: 1.1;
+}
+/* A tap flashes and fades (the .tile transition): nothing stays marked. */
+.tile.press {
+  background: color-mix(in srgb, var(--accent) 70%, var(--tile));
+  border-color: var(--accent);
+}
 
 /* --------------------------------------------------------- Scene Change --- */
 
@@ -1157,6 +1189,11 @@ body.playing main {
   box-shadow: var(--folder-shadow);
 }
 .paper-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
   padding-bottom: 0.6rem;
   margin-bottom: 1rem;
   font-family: var(--font-type);
@@ -1165,6 +1202,13 @@ body.playing main {
   text-transform: uppercase;
   color: var(--paper-muted);
   border-bottom: 1px solid rgb(42 32 20 / 0.25);
+}
+.paper-sub {
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  font-style: italic;
+  letter-spacing: 0;
+  text-transform: none;
 }
 .statement-text {
   margin: 0;
@@ -1189,6 +1233,89 @@ body.playing main {
   margin: 0;
   font-family: var(--font-type);
   font-size: 1.05rem;
+}
+/* Interview transcript: speaker in the margin, like a typed record. */
+.interview dl {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: 0.45rem 0.75rem;
+  margin: 0;
+}
+.interview dt {
+  padding-top: 0.2rem;
+  font-family: var(--font-type);
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--paper-muted);
+}
+.interview dd {
+  margin: 0;
+  font-size: clamp(1.02rem, 3.8vw, 1.15rem);
+  line-height: 1.5;
+}
+/* Police report: typewritten. */
+.report-text {
+  margin: 0;
+  font-family: var(--font-type);
+  font-size: clamp(0.95rem, 3.6vw, 1.05rem);
+  line-height: 1.75;
+}
+/* Text messages: a phone thread. */
+.thread {
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 0.9rem;
+  background: #1c1b1f;
+  border: 1px solid #2c2b31;
+  border-radius: 22px;
+  box-shadow: var(--folder-shadow);
+}
+.thread-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.1rem 0.3rem 0.75rem;
+  margin-bottom: 0.75rem;
+  font: 600 0.95rem/1.2 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: #f2f2f5;
+  border-bottom: 1px solid #2c2b31;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  font-size: 0.9rem;
+  color: #fff;
+  background: #6b6f7d;
+  border-radius: 50%;
+}
+.thread ol {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.thread li {
+  max-width: 80%;
+  padding: 0.5rem 0.8rem;
+  font: 1rem/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  border-radius: 18px;
+}
+.thread .them {
+  align-self: flex-start;
+  color: #f2f2f5;
+  background: #3a3a40;
+  border-bottom-left-radius: 6px;
+}
+.thread .me {
+  align-self: flex-end;
+  color: #fff;
+  background: #2f6fd6;
+  border-bottom-right-radius: 6px;
 }
 .gap-note {
   margin: clamp(2rem, 10dvh, 4rem) 0;
@@ -1312,10 +1439,28 @@ body.playing main {
 .lineup-card.marked {
   transform: translateY(-3px);
 }
-.face {
+/* Photos: colour and as taken for study; in the lineup black and white,
+   mirrored and closer, so it's the face you recognise, not the picture. */
+.photo {
   display: block;
   width: 100%;
   height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  background: var(--tile);
+}
+.photo-frame {
+  display: block;
+  overflow: hidden;
+  background: var(--tile);
+}
+.photo.missing {
+  visibility: hidden; /* no broken-image icon; the frame stays its size */
+}
+.lineup-card .photo {
+  filter: grayscale(1) contrast(1.08) brightness(1.03);
+  transform: scaleX(-1) scale(1.3);
+  transform-origin: 50% 46%;
 }
 .mugshot figcaption,
 .placard {
@@ -1360,6 +1505,119 @@ body.playing main {
   }
   .lineup-row {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* ------------------------------------------------------------ previews --- */
+
+/* A frozen miniature of a game beside its rules. It reuses the real game
+   classes, shrunk here, so it always looks like the game. */
+.preview-figure {
+  float: right;
+  width: 230px;
+  margin: 0 0 1rem 1.75rem;
+}
+.preview-figure figcaption {
+  margin-top: 0.45rem;
+  font-family: var(--font-type);
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+  text-align: center;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.preview {
+  gap: 0.6rem;
+  padding: 0.9rem 0.8rem 1rem;
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  box-shadow: 0 10px 24px -14px rgb(0 0 0 / 0.6);
+  pointer-events: none;
+  user-select: none;
+}
+.preview .hud-step {
+  margin-bottom: 0.15rem;
+  font-size: 0.6rem;
+}
+.preview .game-status {
+  min-height: 0;
+  font-size: 0.88rem;
+}
+.preview .grid {
+  width: 100%;
+  min-width: 0;
+}
+.preview .tile {
+  font-size: 0.9rem;
+  border-radius: 5px;
+}
+.preview .digit-board {
+  min-height: 0;
+  gap: 0.35rem;
+}
+.preview .digit-display {
+  width: 70%;
+  font-size: 3.6rem;
+}
+.preview .felt {
+  width: 100%;
+}
+.preview .playing-card {
+  width: 54px;
+  border-radius: 5px;
+  animation: none;
+}
+.preview .playing-card .pip {
+  font-size: 1.6rem;
+}
+.preview .playing-card .corner {
+  top: 3px;
+  left: 4px;
+  font-size: 0.62rem;
+}
+.preview .playing-card .corner:last-child {
+  right: 4px;
+  bottom: 3px;
+}
+.preview .paper {
+  padding: 0.7rem 0.75rem;
+}
+.preview .paper-head {
+  margin-bottom: 0.5rem;
+  padding-bottom: 0.35rem;
+  font-size: 0.52rem;
+}
+.preview .paper-sub {
+  font-size: 0.62rem;
+}
+.preview .statement-text {
+  font-size: 0.74rem;
+  line-height: 1.5;
+}
+.preview .lineup-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+.preview .placard {
+  padding: 0.15rem 0;
+  font-size: 0.56rem;
+}
+.preview .deal-progress,
+.preview .digit-position {
+  font-size: 0.62rem;
+}
+.topic::after,
+.brief::after {
+  content: '';
+  display: block;
+  clear: both;
+}
+@media (max-width: 640px) {
+  .preview-figure {
+    float: none;
+    width: min(100%, 250px);
+    margin: 0.25rem auto 1.25rem;
   }
 }
 
@@ -1918,6 +2176,458 @@ tbody th {
     top: 1rem;
     right: 1rem;
   }
+}
+
+/* -------------------------------------------------------------- Plates --- */
+
+/* A street at night seen from a parked car: dark sky, a lamp's pool of
+   light in the middle (where the cars slow down), kerb and road below. */
+.street {
+  position: relative;
+  width: 100%;
+  height: clamp(150px, 34vw, 230px);
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 34% 70% at 50% 18%, rgb(232 190 110 / 0.2), transparent 70%),
+    linear-gradient(to bottom, #15171d 0%, #1c1d22 58%, #2a2724 58.5%, #2a2724 61%, #1b1a19 61.5%, #121212 100%);
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--rule), var(--folder-shadow);
+}
+/* Lane markings drift a little, so the street feels alive between cars. */
+.street::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 14% 0;
+  height: 3px;
+  background: repeating-linear-gradient(to right, rgb(233 222 196 / 0.35) 0 28px, transparent 28px 64px);
+}
+/* The lamp post. */
+.street::before {
+  content: '';
+  position: absolute;
+  top: 9%;
+  left: calc(50% - 1px);
+  width: 2px;
+  height: 50%;
+  background: linear-gradient(#5a5248, #2a2620);
+}
+.car-slot {
+  position: absolute;
+  bottom: 7%;
+  left: 0;
+  width: min(78%, 420px);
+  will-change: transform;
+}
+.car-slot.still {
+  left: 50%;
+  transform: translateX(-50%);
+}
+.car {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.car-shadow {
+  fill: rgb(0 0 0 / 0.45);
+}
+.car-body {
+  stroke: rgb(0 0 0 / 0.35);
+  stroke-width: 1;
+}
+.car-sheen {
+  stroke: rgb(255 255 255 / 0.16);
+  stroke-width: 1.5;
+}
+.car-glass {
+  fill: #1f2a35;
+  stroke: rgb(255 255 255 / 0.12);
+  stroke-width: 1;
+}
+.car-tail {
+  fill: #d23a2c;
+}
+.car-head {
+  fill: #f3e6b0;
+}
+.tyre {
+  fill: #141414;
+}
+.hub {
+  fill: #8d939a;
+}
+.spoke {
+  stroke: #3b3f44;
+  stroke-width: 2;
+}
+.wheel {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wheel-spin 0.5s linear infinite;
+}
+.car-slot.still .wheel {
+  animation: none;
+}
+@keyframes wheel-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.plate rect {
+  fill: #f4f0e2;
+  stroke: #1d1d1d;
+  stroke-width: 1.4;
+}
+.plate .plate-band {
+  fill: #2c4fa0;
+  stroke: none;
+}
+.plate text {
+  font-family: 'SF Mono', Menlo, Consolas, 'Courier New', monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-anchor: middle;
+  dominant-baseline: central;
+  fill: #141414;
+}
+.plates-board {
+  gap: 0.75rem;
+}
+.plates .deal-progress {
+  margin: 0;
+}
+
+/* Answers: plates look like plates, cars carry their colour. */
+.plate-chip {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  font-family: 'SF Mono', Menlo, Consolas, 'Courier New', monospace;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #141414;
+  background: #f4f0e2;
+  border: 2px solid #1d1d1d;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+.plate-chip.euro {
+  padding-left: 1.1rem;
+  background: linear-gradient(to right, #2c4fa0 0 0.6rem, #f4f0e2 0.6rem);
+}
+.car-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.swatch {
+  width: 1.1rem;
+  height: 1.1rem;
+  background: var(--swatch);
+  border: 1px solid rgb(0 0 0 / 0.5);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.15);
+}
+
+.preview .street {
+  height: 110px;
+}
+.preview .car-slot {
+  width: 92%;
+}
+
+/* ----------------------------------------------------------- sound button --- */
+
+.stage-tools {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+  align-items: center;
+}
+.sound-toggle {
+  padding: 0.5rem 0.75rem;
+  font-family: var(--font-type);
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.sound-toggle.off {
+  color: var(--muted);
+  border-color: var(--rule-strong);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+@media (max-width: 420px) {
+  .sound-toggle {
+    padding: 0.5rem 0.6rem;
+    font-size: 0.66rem;
+  }
+}
+
+/* ------------------------------------------------------------ countdown --- */
+
+.countdown {
+  display: inline-flex;
+  gap: 0.2rem;
+  margin-left: 0.4rem;
+  vertical-align: middle;
+}
+.cd-unit {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.08rem;
+  padding: 0.12rem 0.32rem;
+  background: var(--field);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+}
+.cd-num {
+  font-family: var(--font-type);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.cd-label {
+  font-size: 0.68em;
+  color: var(--muted);
+}
+.stats .countdown {
+  margin-left: 0;
+  font-size: 0.85em;
+}
+
+/* --------------------------------------------------------- your record --- */
+
+.standing {
+  margin: 0.25rem 0 1.5rem;
+  padding: 1rem 1.1rem 0.9rem;
+  background: color-mix(in srgb, var(--paper) 6%, var(--panel-raised));
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+.standing-title {
+  margin: 0 0 0.75rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.standing-note {
+  margin: 0;
+  color: var(--muted);
+}
+.standing-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0 0 0.5rem;
+}
+.standing-stats dt {
+  font-family: var(--font-type);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.standing-stats dd {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin: 0.2rem 0 0;
+}
+.standing-stats .num {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  line-height: 1.1;
+}
+.standing-stats .note {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.standing-stats .note.up {
+  color: var(--ok);
+}
+.standing-stats .note.down {
+  color: var(--bad);
+}
+@media (max-width: 480px) {
+  .standing-stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .standing-stats > div:last-child {
+    display: none; /* the chart's dashed line already shows the best */
+  }
+}
+.trend {
+  margin: 0;
+}
+.trend svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.trend figcaption {
+  margin-top: 0.25rem;
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.trend-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.trend-area {
+  fill: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.trend-best {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+.trend-dot {
+  fill: var(--accent);
+  opacity: 0.7;
+}
+.trend-now {
+  fill: var(--red-ink);
+  stroke: var(--panel);
+  stroke-width: 2;
+}
+
+/* ----------------------------------------------------------- animations --- */
+
+/* Pages settle in. */
+#view > * {
+  animation: settle 0.28s ease-out both;
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Result: score counts up (JS), then the stamp comes down hard, then the
+   record badge. The JS plays the thump and the bell on the same beats. */
+.result.enter .stamp,
+.report.enter .stamp {
+  animation: stamp-down 0.32s cubic-bezier(0.3, 1.6, 0.5, 1) 0.6s both;
+}
+@keyframes stamp-down {
+  0% {
+    opacity: 0;
+    transform: scale(2.4) rotate(-14deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.94) rotate(-3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-4deg);
+  }
+}
+.result.enter .badge {
+  animation: pop 0.4s cubic-bezier(0.3, 1.8, 0.5, 1) 1.15s both;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+.result.enter .standing,
+.result.enter .facts,
+.result.enter .versus {
+  animation: settle 0.4s ease-out 0.25s both;
+}
+.result.enter .trend-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 0.9s ease-out 0.45s forwards;
+}
+.result.enter .trend-now {
+  animation: pop 0.35s ease-out 1.3s both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Answers: a right one swells, a wrong one shakes its head. */
+.option.right,
+.lineup-card.fb-hit {
+  animation: swell 0.32s ease-out;
+}
+.option.wrong,
+.tile.wrong {
+  animation: shake 0.36s ease-in-out;
+}
+@keyframes swell {
+  50% {
+    transform: scale(1.03);
+  }
+}
+@keyframes shake {
+  20%,
+  60% {
+    transform: translateX(-5px);
+  }
+  40%,
+  80% {
+    transform: translateX(5px);
+  }
+}
+.hud[data-tone='bad'] .game-status {
+  animation: shake 0.3s ease-in-out;
+}
+
+/* Cards are dealt from the shoe, top left, with a little spin. */
+.felt .playing-card {
+  animation: deal 0.2s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+@keyframes deal {
+  from {
+    opacity: 0;
+    transform: translate(-60px, -40px) rotate(-14deg);
+  }
+}
+
+/* Documents slide onto the desk. */
+.witness .paper,
+.witness .thread {
+  animation: slide-in 0.3s ease-out;
+}
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(-24px) rotate(-1deg);
+  }
+}
+
+/* Mugshots flash like a camera. */
+.mugshot img {
+  animation: flash 0.5s ease-out;
+}
+@keyframes flash {
+  from {
+    filter: brightness(2.2) contrast(0.6);
+  }
+}
+
+.report .stamp {
+  margin: 0 0 0.5rem;
 }
 
 @media (prefers-reduced-motion: reduce) {

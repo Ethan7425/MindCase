@@ -9,8 +9,10 @@ import { resolveSettings, coerceField, defaultSettings } from '../js/lib/setting
 import sceneChange, { generateScene, applyChanges, maxObjects, COLOR_COUNT } from '../js/games/sceneChange.js';
 import { scoreMarks, meanScore } from '../js/lib/marks.js';
 import { hiLoValue, sumValue, countCards, deal, cardsAtLevel, RANKS } from '../js/games/cardCount.js';
-import { makeCase, DETAILS } from '../js/games/witness.js';
-import { makeLineup, mutateFace, randomFace, faceKey, FEATURES } from '../js/lib/faces.js';
+import { makeCase, DETAILS, FORMATS } from '../js/games/witness.js';
+import { makePhotoLineup, PHOTOS, likeness } from '../js/lib/photos.js';
+import { existsSync } from 'node:fs';
+import { makeSequence, orderLabels } from '../js/games/gridSequence.js';
 import { games } from '../js/games/index.js';
 
 // ---- Staircase ----
@@ -290,35 +292,157 @@ test('witness: plate decoys are near misses in the same format', () => {
 
 // ---- Lineup ----
 
-test('faces: look-alikes differ in exactly two features', () => {
-  for (let i = 0; i < 100; i++) {
-    const a = randomFace();
-    const b = mutateFace(a, 2);
-    const diff = Object.keys(FEATURES).filter((k) => a[k] !== b[k]);
-    assert.equal(diff.length, 2);
+test('photos: every listed photo exists, tags are valid, ids unique', () => {
+  assert.ok(PHOTOS.length >= 18, 'enough faces for the largest lineup');
+  assert.equal(new Set(PHOTOS.map((p) => p.id)).size, PHOTOS.length);
+  for (const p of PHOTOS) {
+    assert.ok(existsSync(new URL(p.src)), p.src);
+    assert.ok(['f', 'm'].includes(p.gender) && ['y', 'm', 'o'].includes(p.age) && ['l', 'm', 'd'].includes(p.tone), p.id);
   }
 });
 
-test('faces: lineup contains every suspect once, all faces unique', () => {
+test('photos: lineup holds every suspect once, nobody twice', () => {
   for (const similarity of ['distinct', 'close']) {
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 200; i++) {
       const suspects = 1 + (i % 6);
       const size = suspects + 1 + (i % 6);
-      const { suspects: s, lineup, targets } = makeLineup(suspects, size, similarity);
+      const { suspects: s, lineup, targets } = makePhotoLineup(suspects, size, similarity);
       assert.equal(lineup.length, size);
       assert.equal(targets.size, suspects);
-      assert.equal(new Set(lineup.map(faceKey)).size, size);
-      for (const face of s) assert.equal(lineup.filter((f) => faceKey(f) === faceKey(face)).length, 1);
-      for (const t of targets) assert.ok(s.some((f) => faceKey(f) === faceKey(lineup[t])));
+      assert.equal(new Set(lineup.map((p) => p.id)).size, size);
+      for (const t of targets) assert.ok(s.includes(lineup[t]));
     }
   }
 });
 
-test('witness: spoken sentences never end in a double full stop', () => {
+test('photos: look-alike decoys share gender with a suspect', () => {
   for (let i = 0; i < 200; i++) {
-    for (const fact of makeCase(11, 4).facts) {
-      const line = DETAILS[fact.key].say(fact.value);
-      assert.ok(!/\.\.$/.test(line) && /[.”]$/.test(line), line);
+    const { suspects, lineup, targets } = makePhotoLineup(1, 6, 'close');
+    const decoys = lineup.filter((_, j) => !targets.has(j));
+    for (const d of decoys) assert.ok(likeness(suspects[0], d) >= 1, `${suspects[0].id} vs ${d.id}`);
+  }
+});
+
+test('witness: every format mentions every fact word for word, with clean punctuation', () => {
+  for (const format of FORMATS) {
+    for (let i = 0; i < 150; i++) {
+      const { facts, doc, questions } = makeCase(2 + (i % 10), 4, format);
+      assert.equal(doc.format, format);
+      const text = doc.lines.map((l) => (Array.isArray(l) ? l.join(' ') : l)).join(' ');
+      for (const f of facts) assert.ok(text.toLowerCase().includes(f.value.toLowerCase()), `${format}: "${f.value}" missing from: ${text}`);
+      assert.ok(!/\.\./.test(text), `${format}: double stop in: ${text}`);
+      for (const q of questions) assert.ok(DETAILS[q.key].ask.includes(q.prompt));
     }
   }
+});
+
+test('witness: mixed format varies, and order varies between cases', () => {
+  const kinds = new Set();
+  const openings = new Set();
+  for (let i = 0; i < 200; i++) {
+    const c = makeCase(6, 4, 'mixed');
+    kinds.add(c.doc.format);
+    if (c.doc.format === 'statement') openings.add(c.doc.lines[0]);
+  }
+  assert.deepEqual([...kinds].sort(), [...FORMATS].sort());
+  assert.ok(openings.size > 10, 'statements open in many different ways');
+});
+
+test('grid sequences may revisit tiles but never twice in a row', () => {
+  let revisits = 0;
+  for (let i = 0; i < 300; i++) {
+    const seq = makeSequence(12, 9); // longer than the grid is fine now
+    assert.equal(seq.length, 12);
+    seq.forEach((t, k) => {
+      assert.ok(Number.isInteger(t) && t >= 0 && t < 9);
+      if (k) assert.notEqual(t, seq[k - 1]);
+    });
+    if (new Set(seq).size < seq.length) revisits++;
+  }
+  assert.equal(revisits, 300);
+  assert.deepEqual(makeSequence(3, 1), [0, 0, 0]); // a 1-tile grid cannot avoid it
+});
+
+test('grid answer labels list every place a tile appears', () => {
+  const labels = orderLabels([4, 1, 4, 7, 1]);
+  assert.equal(labels.get(4), '1 · 3');
+  assert.equal(labels.get(1), '2 · 5');
+  assert.equal(labels.get(7), '4');
+  assert.equal(labels.size, 3);
+});
+
+
+// ---- Plates ----
+import { makePlate, nearPlate, makeCars, makeQuestions, describeCar, PLATE_STYLES } from '../js/games/plates.js';
+
+test('plates follow their style; near misses keep the shape and differ', () => {
+  const shapes = { classic: /^[1-9][A-Z]{3} \d{3}$/, euro: /^[A-Z]{2}-\d{3}-[A-Z]{2}$/, short: /^[A-Z]{3} \d{3}$/ };
+  for (const style of Object.keys(PLATE_STYLES)) {
+    for (let i = 0; i < 200; i++) {
+      const p = makePlate(style);
+      assert.match(p, shapes[style]);
+      assert.doesNotMatch(p, /[IO]/);
+      const n = nearPlate(p, style);
+      assert.match(n, shapes[style]);
+      assert.notEqual(n, p);
+      const changed = [...p].filter((ch, k) => ch !== n[k]).length;
+      assert.ok(changed >= 1 && changed <= 2, `${p} → ${n}`);
+    }
+  }
+});
+
+test('a stakeout has distinct colours and plates; every question has one right answer', () => {
+  for (let i = 0; i < 300; i++) {
+    const count = 1 + (i % 8);
+    const cars = makeCars(count, 'euro');
+    assert.equal(cars.length, count);
+    assert.equal(new Set(cars.map((c) => c.colour.name)).size, count);
+    assert.equal(new Set(cars.map((c) => c.plate)).size, count);
+    const qs = makeQuestions(cars, 5, 4, 'euro');
+    assert.equal(qs.length, 5);
+    for (const q of qs) {
+      assert.equal(q.options.length, 4, JSON.stringify(q));
+      assert.equal(new Set(q.options).size, 4);
+      assert.equal(q.options.filter((o) => o === q.answer).length, 1);
+      if (q.kind === 'whichCar') {
+        assert.ok(cars.some((c) => describeCar(c) === q.answer && q.prompt.includes(c.plate)));
+      } else {
+        assert.ok(cars.some((c) => c.plate === q.answer));
+      }
+    }
+    if (count > 1) assert.equal(new Set(qs.slice(0, 3).map((q) => q.kind)).size, 3, 'the first three questions differ in kind');
+  }
+});
+
+// ---- Your record ----
+import { standing, ordinal, trendLine } from '../js/lib/history.js';
+
+test('standing compares a run with your earlier runs of the same file', () => {
+  const s = (gameId, score, at) => ({ gameId, score, at });
+  const first = standing([s('other', 50, 1)], 'plates', 70);
+  assert.deepEqual(first, { runs: 1, rank: 1, best: null, average: null, delta: null, recent: [70] });
+
+  const past = [s('plates', 60, 1), s('plates', 80, 2), s('other', 99, 3), s('plates', 70, 4)];
+  const now = standing(past, 'plates', 75);
+  assert.equal(now.runs, 4);
+  assert.equal(now.rank, 2);
+  assert.equal(now.best, 80);
+  assert.equal(now.average, 70);
+  assert.equal(now.delta, 5);
+  assert.deepEqual(now.recent, [60, 80, 70, 75]);
+
+  const many = Array.from({ length: 30 }, (_, i) => s('g', i, i));
+  const later = standing(many, 'g', 100);
+  assert.equal(later.recent.length, 12);
+  assert.equal(later.average, 24.5); // the last ten: 20…29
+  assert.equal(later.rank, 1);
+});
+
+test('ordinals and trend lines read naturally', () => {
+  assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 103].map(ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '103rd']);
+  assert.equal(trendLine(null, '%'), null);
+  assert.equal(trendLine(12, '%'), '12 % above your average');
+  assert.equal(trendLine(-1.5, 'tiles'), '1.5 tiles below your average');
+  assert.equal(trendLine(1, 'tiles'), '1 tile above your average');
+  assert.equal(trendLine(0.01, 'cards'), 'Right on your average');
 });

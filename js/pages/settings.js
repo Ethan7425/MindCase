@@ -26,8 +26,8 @@ function gameSection(game) {
 
 const appearanceSection = {
   id: 'appearance',
-  title: 'Appearance',
-  description: 'How the whole app looks. Applies straight away.',
+  title: 'Appearance & sound',
+  description: 'How the whole app looks and sounds. Applies straight away. Sounds are made in your browser as you play: typewriter keys, cards on felt, a camera shutter, cars going by.',
   schema: PREFS_SCHEMA,
   load: currentPrefs,
   save: (values) => {

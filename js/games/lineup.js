@@ -1,9 +1,10 @@
 // Lineup: study the suspects, then pick them out of a lineup.
-// Face generation lives in lib/faces.js; scoring in lib/marks.js.
+// The photos and the choice of decoys live in lib/photos.js; scoring in lib/marks.js.
 
 import { el, mount, sleep, collectMarks, untilReadyOr } from '../lib/ui.js';
-import { createHud, waitForNext } from '../lib/hud.js';
-import { makeLineup, drawFace, LINEUP_SHIRT } from '../lib/faces.js';
+import { createHud, waitForNext, previewFrame } from '../lib/hud.js';
+import { sfx } from '../lib/sound.js';
+import { makePhotoLineup, PHOTOS } from '../lib/photos.js';
 import { scoreMarks, meanScore } from '../lib/marks.js';
 
 const LETTERS = 'ABCDEFGH';
@@ -14,8 +15,8 @@ export default {
   category: 'Faces',
   description: 'Study the suspects. Later, pick every one of them out of the lineup.',
   instructions: [
-    'Memorise the faces before the time runs out.',
-    'In the lineup, everyone wears the same grey shirt. Clothes change; faces don’t.',
+    'Memorise the faces before the time runs out, or press I’m ready.',
+    'The lineup shows everyone in black and white, flipped and closer up: recognise the face, not the photo.',
     'Mark everyone you saw, then press Done. Wrong picks cancel out right ones.',
   ],
   scoreUnit: '%',
@@ -36,6 +37,21 @@ export default {
       ],
     },
   ],
+
+  // Frozen sample for the rules pages: three of the lineup, one picked.
+  preview() {
+    return previewFrame(
+      'Pick them out',
+      'Tap the people you saw.',
+      el(
+        'div',
+        { class: 'lineup-row', style: { '--per-row': 3 } },
+        PHOTOS.slice(0, 3).map((photo, i) =>
+          el('span', { class: `lineup-card${i === 1 ? ' marked' : ''}` }, el('span', { class: 'photo-frame' }, photoEl(photo, '')), el('span', { class: 'placard' }, String(i + 1)))
+        )
+      )
+    );
+  },
 
   async run(settings, host) {
     // The lineup must hold every suspect plus at least one decoy.
@@ -58,22 +74,24 @@ export default {
     });
 
     for (let round = 1; round <= settings.rounds; round++) {
-      const { suspects, lineup, targets } = makeLineup(settings.suspects, size, settings.similarity);
+      const { suspects, lineup, targets } = makePhotoLineup(settings.suspects, size, settings.similarity);
       const who = suspects.length === 1 ? 'the suspect' : `all ${suspects.length} suspects`;
       hud.round(round, settings.rounds, 'Lineup');
 
       // Study (the player can move on early)
-      hud.say('Study', `Memorise ${who}. Look at the faces, not the shirts.`);
+      const studyPhotos = suspects.map((photo, i) => photoEl(photo, `Suspect ${LETTERS[i]}`));
+      await loaded(studyPhotos); // the clock starts once the faces are on screen
+      if (gone()) return result();
+      hud.say('Study', `Memorise ${who}.`);
       mount(
         stage,
         el(
           'div',
           { class: 'mugshots', style: { '--cols': Math.min(suspects.length, 3), '--cols-sm': Math.min(suspects.length, 2) } },
-          suspects.map((face, i) =>
-            el('figure', { class: 'mugshot' }, drawFace(face, { label: `Suspect ${LETTERS[i]}` }), el('figcaption', {}, `Suspect ${LETTERS[i]}`))
-          )
+          studyPhotos.map((img, i) => el('figure', { class: 'mugshot' }, img, el('figcaption', {}, `Suspect ${LETTERS[i]}`)))
         )
       );
+      sfx('shutter');
       hud.timer(settings.studyMs);
       await untilReadyOr(ready, settings.studyMs);
       hud.timer(0);
@@ -88,11 +106,14 @@ export default {
       // Lineup
       const many = suspects.length === 1 ? 'the one person' : `the ${suspects.length} people`;
       hud.say('Pick them out', `Tap ${many} you saw, then press Done.`);
-      const cards = lineup.map((face, i) =>
+      const lineupPhotos = lineup.map((photo, i) => photoEl(photo, `Person ${i + 1}`));
+      await loaded(lineupPhotos);
+      if (gone()) return result();
+      const cards = lineupPhotos.map((img, i) =>
         el(
           'button',
           { class: 'lineup-card', type: 'button', disabled: true, 'aria-label': `Person ${i + 1}` },
-          drawFace(face, { shirt: LINEUP_SHIRT, label: `Person ${i + 1}` }),
+          el('span', { class: 'photo-frame' }, img),
           el('span', { class: 'placard' }, String(i + 1))
         )
       );
@@ -122,3 +143,32 @@ export default {
   },
 };
 
+function photoEl(photo, label) {
+  const img = el('img', { class: 'photo', src: photo.src, alt: label, width: 288, height: 288, decoding: 'async', draggable: 'false' });
+  // One retry that skips the cache, then give up visibly (and say which file).
+  img.addEventListener('error', () => {
+    if (!img.dataset.retried) {
+      img.dataset.retried = '1';
+      img.src = `${photo.src}?retry=${Date.now()}`;
+      return;
+    }
+    img.classList.add('missing');
+    img.dispatchEvent(new Event('gaveup'));
+    console.warn(`Mindcase: could not load the photo ${photo.src}`);
+  });
+  return img;
+}
+
+// Wait until the images are ready (or gave up, or 4 s passed), so the study
+// clock only starts once the faces are on screen.
+function loaded(images) {
+  const ready = (img) =>
+    (img.complete && img.naturalWidth) || img.classList.contains('missing')
+      ? null
+      : new Promise((done) => {
+          img.addEventListener('load', done, { once: true });
+          img.addEventListener('gaveup', done, { once: true });
+          setTimeout(done, 4000);
+        });
+  return Promise.all(images.map(ready));
+}

@@ -4,7 +4,8 @@
 // tests. The deal grows after each correct count, using the shared staircase.
 
 import { el, mount, sleep, shuffle } from '../lib/ui.js';
-import { createHud } from '../lib/hud.js';
+import { createHud, previewFrame } from '../lib/hud.js';
+import { sfx } from '../lib/sound.js';
 import { createStaircase } from '../lib/staircase.js';
 
 export const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
@@ -91,6 +92,15 @@ export default {
     { key: 'maxFailures', label: 'Misses allowed', type: 'number', default: 2, min: 1, max: 10, step: 1 },
   ],
 
+  // Frozen sample for the rules pages.
+  preview() {
+    return previewFrame(
+      'Count',
+      'Keep a running Hi-Lo count as the cards fall.',
+      el('div', { class: 'board' }, el('div', { class: 'felt' }, cardFace({ rank: '7', suit: SUITS[1] })), el('p', { class: 'deal-progress' }, 'Card 3 of 6'))
+    );
+  },
+
   async run(settings, host) {
     const system = SYSTEMS[settings.system] ? settings.system : 'hilo';
     const start = settings.startCards;
@@ -123,6 +133,7 @@ export default {
       for (const [i, card] of cards.entries()) {
         if (gone()) return done();
         table.replaceChildren(cardFace(card));
+        sfx('card');
         counter.textContent = `Card ${i + 1} of ${n}`;
         await sleep(settings.msPerCard);
         table.replaceChildren();

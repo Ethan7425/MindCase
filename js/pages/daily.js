@@ -2,7 +2,9 @@
 
 import { el, add } from '../lib/ui.js';
 import { games, getGame, caseNumber } from '../games/index.js';
-import { dayKey, dayNumber, dailyGameIds, dailyResults, currentStreak, countdown, longDate } from '../lib/daily.js';
+import { dayKey, dayNumber, dailyGameIds, dailyResults, currentStreak, longDate } from '../lib/daily.js';
+import { liveCountdown } from '../lib/countdown.js';
+import { sfx } from '../lib/sound.js';
 import { formatScore, points, dailyText } from '../lib/share.js';
 import { shareSheet } from '../lib/shareSheet.js';
 import { getProfile, getSessions } from '../storage.js';
@@ -27,6 +29,7 @@ export function render(view) {
       'section',
       { class: 'panel report' },
       el('p', { class: 'file-label mono' }, `Daily Case No. ${number} · ${longDate(day)}`),
+      complete ? el('p', { class: 'stamp' }, 'Case closed') : null,
       el('h1', {}, complete ? 'Case closed.' : `${closed} of ${rows.length} files closed.`),
       el(
         'ol',
@@ -47,7 +50,7 @@ export function render(view) {
         { class: 'stats' },
         stat('Points', `${total}`, `of ${rows.length * 100}`),
         stat('Streak', String(streak), streak === 1 ? 'day' : 'days'),
-        stat('Next case', countdown(), 'opens at 00:00 UTC')
+        stat('Next case', liveCountdown(), 'opens at 00:00 UTC')
       ),
       el(
         'div',
@@ -76,6 +79,16 @@ export function render(view) {
         )
       : null
   );
+  if (complete) stampIfJustClosed(view, sessions, day);
+}
+
+// Coming straight from the last file of the day: bring the stamp down.
+function stampIfJustClosed(view, sessions, day) {
+  const last = sessions.filter((s) => s.mode === 'daily' && s.day === day).at(-1);
+  if (!last || Date.now() - last.at > 60_000) return;
+  const report = view.querySelector('.report');
+  report?.classList.add('enter');
+  setTimeout(() => report?.isConnected && sfx('stamp'), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 820);
 }
 
 function stat(label, value, note) {

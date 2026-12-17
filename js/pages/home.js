@@ -5,7 +5,8 @@
 import { el, add } from '../lib/ui.js';
 import { smiley } from '../lib/smiley.js';
 import { games, getGame, caseNumber } from '../games/index.js';
-import { dayKey, dayNumber, dailyGameIds, dailyResults, currentStreak, countdown, longDate } from '../lib/daily.js';
+import { dayKey, dayNumber, dailyGameIds, dailyResults, currentStreak, longDate } from '../lib/daily.js';
+import { liveCountdown } from '../lib/countdown.js';
 import { formatScore, points, decodeChallenge } from '../lib/share.js';
 import { bestScore, getProfile, getSessions } from '../storage.js';
 
@@ -80,7 +81,8 @@ function today(name) {
         { class: 'today-meta mono' },
         streak ? `${streak}-day streak` : 'No streak yet',
         el('span', { class: 'sep' }, ' · '),
-        `next case in ${countdown()}`
+        'Next case in ',
+        liveCountdown()
       )
     )
   );

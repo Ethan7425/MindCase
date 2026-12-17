@@ -6,7 +6,8 @@
 //   2. The game object, which only draws and collects input.
 
 import { el, svg, mount, sleep, pick, range, shuffle, collectMarks } from '../lib/ui.js';
-import { createHud, waitForNext } from '../lib/hud.js';
+import { createHud, waitForNext, previewFrame } from '../lib/hud.js';
+import { sfx } from '../lib/sound.js';
 import { scoreMarks, meanScore } from '../lib/marks.js';
 import { random } from '../lib/random.js';
 
@@ -123,6 +124,18 @@ export default {
     { key: 'allowRecolored', label: 'Allow recoloured objects', type: 'toggle', default: true },
   ],
 
+  // Frozen sample for the rules pages: a scene with one cell marked.
+  preview() {
+    const scene = [
+      { cell: 1, shape: 'circle', color: 0 }, { cell: 4, shape: 'square', color: 1 }, { cell: 7, shape: 'triangle', color: 3 },
+      { cell: 11, shape: 'circle', color: 2 }, { cell: 13, shape: 'square', color: 4 }, { cell: 17, shape: 'triangle', color: 5 },
+      { cell: 20, shape: 'square', color: 0 }, { cell: 23, shape: 'circle', color: 1 },
+    ];
+    const cells = range(25).map((i) => el('span', { class: `cell${i === 13 ? ' marked' : ''}` }));
+    for (const obj of scene) cells[obj.cell].append(shapeSvg(obj));
+    return previewFrame('Spot 2 changes', 'Tap every cell that changed.', el('div', { class: 'grid scene', style: { '--n': 5 } }, cells));
+  },
+
   async run(settings, host) {
     const n = settings.gridSize;
     const cellCount = n * n;
@@ -177,6 +190,7 @@ export default {
 
       // Blank
       grid.classList.add('blank');
+      sfx('shutter');
       drawScene(cells, []);
       hud.say('Wait', `The scene comes back with ${changeWord}.`);
       hud.timer(settings.blankMs);

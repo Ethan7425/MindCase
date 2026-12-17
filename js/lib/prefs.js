@@ -14,6 +14,17 @@ export const PREFS_SCHEMA = [
       { value: 'day', label: 'Daylight (light)' },
     ],
   },
+  {
+    key: 'sound',
+    label: 'Sound',
+    type: 'select',
+    default: 'normal',
+    options: [
+      { value: 'normal', label: 'On' },
+      { value: 'quiet', label: 'Quiet' },
+      { value: 'off', label: 'Off' },
+    ],
+  },
 ];
 
 export const currentPrefs = () => resolveSettings(PREFS_SCHEMA, getPrefs());

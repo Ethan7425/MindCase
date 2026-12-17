@@ -97,3 +97,9 @@ export function countdown(now = Date.now()) {
   const h = Math.floor(mins / 60);
   return h ? `${h} h ${mins % 60} min` : `${mins} min`;
 }
+
+/** [hours, minutes, seconds] until the next case, for a ticking clock. */
+export function clockParts(now = Date.now()) {
+  const total = Math.ceil(msUntilNextDay(now) / 1000) % 86_400;
+  return [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60];
+}

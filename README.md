@@ -1,15 +1,16 @@
 # Mindcase
 
-Six short training games for memory, attention and observation, dressed as case files. Every day there is a **daily case**: three of the files, identical for everyone, so you can compare scores with friends. Plain HTML, CSS and ES modules: no build step, no framework, no dependencies. All data stays in your browser (localStorage).
+Seven short training games for memory, attention and observation, dressed as case files. Every day there is a **daily case**: three of the files, identical for everyone, so you can compare scores with friends. Plain HTML, CSS and ES modules: no build step, no framework, no dependencies. All data stays in your browser (localStorage).
 
 | No. | Case | Trains | Score |
 | --- | --- | --- | --- |
 | 001 | Digit Span | Memory: digits shown one by one, typed back (optionally reversed) | longest span |
-| 002 | Grid Sequence | Memory: tiles light up in order, tap them back | longest sequence |
+| 002 | Grid Sequence | Memory: tiles light up in order (a tile can repeat), tap them back from memory; taps leave no mark | longest sequence |
 | 003 | Scene Change | Observation: spot what was added, removed, moved or recoloured | % caught |
 | 004 | Card Count | Attention: keep a Hi-Lo running count (or a plain sum) | longest hand counted |
-| 005 | Witness Statement | Recall: read a statement or dossier, answer close multiple choice | % correct |
-| 006 | Lineup | Faces: memorise suspects, pick them out of a lineup | % caught |
+| 005 | Witness Statement | Recall: read a statement, interview, police report, text thread or dossier, answer close multiple choice | % correct |
+| 006 | Lineup | Faces: memorise photographed suspects, pick them out of a black-and-white lineup | % caught |
+| 007 | Plates | Observation: a stakeout; cars drive past, then questions tie plates to cars and to the order they passed | % correct |
 
 ## How it's organised
 
@@ -17,14 +18,16 @@ Six short training games for memory, attention and observation, dressed as case 
 - **Points.** Each file is worth up to 100 points so different games add up: percent scores count as they are, span games score against `topScore` (12 digits, 12 tiles, 40 cards = 100).
 - **Sharing.** Every result has a Share panel: a 1080×1350 picture of the case file, a few lines of text that paste cleanly into any chat (`▰▰▰▰▰▰▰▱▱▱ Digit Span · 9 digits`), and Share, Copy text and Save image buttons.
 - **Challenges.** A file played on standard settings gives a challenge code such as `digit-span~kf12az~9~Sam` (game, seed, score, name) and a link. A friend who opens it plays the identical case and sees both scores side by side, then can send theirs back. Links only reach other people once the folder is hosted online (any static host, e.g. GitHub Pages, works). On `localhost`, friends with their own copy paste the code into the box on the Cases page.
-- **Practice.** All six files, any time, with your own settings.
+- **Practice.** All seven files, any time, with your own settings.
+- **Your record.** Every result is set against your own past runs of that file: its rank, your recent average (and how far above or below it you are), your best, and a trend line of the last twelve runs.
+- **Sound.** Synthesised in the browser as you play (no audio files): typewriter keys, cards on felt, a camera shutter, paper sliding, cars passing left to right, a rubber stamp, a desk bell for a record. On, Quiet or Off in Settings, and a Sound button during games.
 - **How to play**, **Record** (streaks, challenge wins, progress, history, export) and **Settings** (Appearance: Night office or Daylight, plus one section per game).
 
 ## Running it
 
 ES modules **do not load from `file://`**, so opening `index.html` by double-clicking won't work (the page will show a message explaining this). Serve the folder instead.
 
-**Easiest (macOS):** double-click `start.command`. It starts a local server and opens the app in your browser. Close the Terminal window to stop it.
+**Easiest (macOS):** double-click `start.command`. It starts a local server and opens the app in your browser. Close the Terminal window to stop it. That server tells the browser not to reuse old copies, so after an update you get the new files; with any other server, reload with Cmd+Shift+R after updating.
 
 **Or by hand:**
 
@@ -37,7 +40,7 @@ Then open <http://localhost:8000>.
 
 ## Tests
 
-Pure-logic tests (staircase, settings clamping, scene changes, card counting, witness questions, face lineups, scoring, the game contract, seeded randomness, the daily case and streaks, share text and challenge codes) use Node's built-in test runner, with no packages to install. Node 22 or newer:
+Pure-logic tests (staircase, settings clamping, scene changes, card counting, witness accounts in every format, photo lineups, plates and stakeout questions, your record against past runs, scoring, the game contract, seeded randomness, the daily case and streaks, share text and challenge codes) use Node's built-in test runner, with no packages to install. Node 22 or newer:
 
 ```sh
 node --test tests/*.test.mjs
@@ -53,7 +56,8 @@ js/app.js               hash router + nav highlighting
 js/storage.js           the ONLY file that touches localStorage
 js/lib/ui.js            el()/svg() builders, mount()/add() (null-safe replaceChildren/append), collectMarks(),
                         untilReadyOr(), sleep, randInt, pick, range, shuffle, formatDate
-js/lib/hud.js           the shared in-game header: progress, misses, step + prompt, timer bar; waitForNext()
+js/lib/hud.js           the shared in-game header: progress, misses, step + prompt, timer bar; waitForNext();
+                        previewFrame()/previewFigure() for the miniatures on the brief and How to play
 js/lib/random.js        the single (seedable) source of randomness; useSeed(), hashString()
 js/lib/daily.js         which files are in a day's case, seeds, streaks, dates (pure)
 js/lib/share.js         points, share text, challenge codes (pure)
@@ -62,15 +66,20 @@ js/lib/prefs.js         app-wide preferences (theme)
 js/lib/settings.js      currentSettings(game), defaultSettings(game), validation/clamping
 js/lib/staircase.js     createStaircase(): adaptive length tracker
 js/lib/marks.js         scoreMarks(), meanScore(): scoring for "mark what applies" rounds
-js/lib/faces.js         procedural faces for Lineup (pure generation + SVG drawing)
+js/lib/quiz.js          askQuestion(): multiple choice with number keys (Witness, Plates)
+js/lib/history.js       standing(): how a score compares with your past runs (pure)
+js/lib/sound.js         synthesised sound effects (Web Audio), sfx(name), click sounds
+js/lib/countdown.js     the ticking clock to the next daily case
+js/lib/photos.js        the Lineup photo catalogue (tags per face) and look-alike lineup picking (pure)
 js/lib/smiley.js        the painted red smiley
 js/games/index.js       registry of games, caseNumber()
 js/games/digitSpan.js
 js/games/gridSequence.js
 js/games/sceneChange.js pure scene logic (exported) + the game
 js/games/cardCount.js   pure card/count logic (exported) + the game
-js/games/witness.js     pure statement/question generation (exported) + the game
+js/games/witness.js     pure account generation in 5 formats + questions (exported) + the game
 js/games/lineup.js
+js/games/plates.js      pure plate/car/question generation (exported) + the game
 js/pages/home.js        today's case, challenge-code box, all case files
 js/pages/daily.js       today's report: points, streak, share
 js/pages/play.js        brief → game → result for practice, daily and challenge runs; session saving
@@ -78,6 +87,7 @@ js/pages/howto.js       how to play
 js/pages/settings.js    settings forms generated from each game's schema
 js/pages/profile.js     Record: name, streaks, progress, recent sessions, export, delete
 tests/*.test.mjs        node --test
+assets/faces/NN.jpg     102 Lineup portraits, 288 px (~2 MB in all)
 ```
 
 Routes: `#/` (home), `#/daily` (today's report), `#/daily/<gameId>`, `#/challenge/<code>`, `#/play/<gameId>` (practice), `#/how`, `#/settings` (or `#/settings/<gameId>` to jump to one case), `#/profile`. Unknown routes redirect to `#/`.
@@ -94,6 +104,7 @@ export default {
   scoreUnit: 'digits',       // shown after the score; higher is always better
   category: 'Memory',        // optional: small label on the case file
   instructions: ['...'],     // optional: numbered steps on the brief screen
+  preview() { return previewFrame(step, prompt, ...board); }, // optional: inert miniature of the game
   topScore: 12,              // optional: score worth 100 points (default 100, right for % games)
   settings: [                // the Settings page is generated from this list
     { key, label, type: 'number', default, min, max, step },
@@ -116,6 +127,8 @@ Rules:
 - All randomness goes through `pick`, `shuffle`, `randInt` (lib/ui.js) or `random()` (lib/random.js), never `Math.random`. That is what makes daily cases and challenges identical for everyone.
 - Daily and challenge runs use the schema defaults, so changing a default changes those cases.
 - `run` should check `host.isConnected` after waits and stop early if it's false (the player quit or navigated away). The play page saves a session only if the stage is still in the document when `run` resolves, so a quit game is never recorded.
+- For sound, call `sfx('card')` etc. (lib/sound.js) when something appears; `hud.say(…, 'ok' | 'bad')` already plays the right/wrong cue, and buttons click by themselves.
+- `preview()` is drawn beside the rules on the brief and How to play pages. Build it with the game's real classes inside `previewFrame()` so it always matches the game; the CSS in the "previews" section shrinks it.
 - Number settings are clamped to `[min, max]`; ones with an integer `step` (or no `step`) are also rounded to whole numbers.
 
 ## Adding a game
@@ -133,3 +146,12 @@ That's all. The home card, How to play, the Settings section, the play flow, sha
 ## Data
 
 Keys are prefixed `mindcase:v1:`: `settings:<gameId>`, `sessions` (capped at 1000, oldest dropped; each has `mode`: practice, daily or challenge, plus its `seed`), `profile` and `prefs`. **Record → Export JSON** downloads everything; **Delete all data** removes only keys with that prefix.
+
+## Witness Statement
+
+Every account is generated: random facts (place, time, clothing, marks, name, vehicle, plate…) are told in one of five formats (a statement, an interview transcript, an incident report, a text thread or a dossier), with the scene and the person in either order, several phrasings per fact, filler lines that hold no answers, and questions asked in different words. The default setting, *Mixed*, picks a format per account; Settings can fix one.
+
+## Lineup faces
+
+The portraits in `assets/faces/` are AI-generated by thispersondoesnotexist.com (StyleGAN): none of these people exist. They were picked by hand from about 600 downloads (adults, no hats or sunglasses, facing the camera), choosing for a wide range of ethnicities, since the generator itself mostly produces light-skinned faces. Each is tagged in `js/lib/photos.js` by gender, age band, skin tone and hair, which the *close* setting uses to choose look-alike decoys. The lineup shows them in black and white, mirrored and cropped closer, so players have to recognise the face rather than match the picture. Check the image licence before any commercial use. To add faces, drop more JPEGs in the folder and add a row to the table in `photos.js`.
+

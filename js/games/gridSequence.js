@@ -1,10 +1,33 @@
 // Grid Sequence: tiles light up in order; tap them back in the same order.
 
-import { el, mount, sleep, range, shuffle } from '../lib/ui.js';
-import { createHud } from '../lib/hud.js';
+import { el, mount, sleep, range, randInt } from '../lib/ui.js';
+import { createHud, previewFrame } from '../lib/hud.js';
+import { sfx } from '../lib/sound.js';
 import { createStaircase } from '../lib/staircase.js';
 
 const FEEDBACK_MS = 1200;
+
+/**
+ * A random sequence of tile indexes. Tiles may come back later in the same
+ * sequence, but never twice in a row (that would look like one long flash).
+ */
+export function makeSequence(length, tileCount) {
+  const sequence = [];
+  while (sequence.length < length) {
+    const prev = sequence.at(-1);
+    let next = randInt(0, tileCount - 1);
+    if (tileCount > 1) while (next === prev) next = randInt(0, tileCount - 1);
+    sequence.push(next);
+  }
+  return sequence;
+}
+
+/** Labels for the answer board: each tile's positions in the sequence, e.g. "2 · 5". */
+export function orderLabels(sequence) {
+  const labels = new Map();
+  sequence.forEach((idx, pos) => labels.set(idx, [...(labels.get(idx) ?? []), pos + 1]));
+  return new Map([...labels].map(([idx, list]) => [idx, list.join(' · ')]));
+}
 
 export default {
   id: 'grid-sequence',
@@ -13,8 +36,8 @@ export default {
   description: 'Tiles light up one by one. Tap them back in the same order.',
   instructions: [
     'Watch the tiles light up, then tap them in the same order.',
-    'The answer is checked as soon as you have tapped enough tiles.',
-    'Each correct sequence is one tile longer.',
+    'A tile can come back later in the sequence: tap it again when its turn comes.',
+    'Your taps leave no mark, so keep your place in your head. Each correct sequence is one tile longer.',
   ],
   scoreUnit: 'tiles',
   topScore: 12, // fills the share bar; most people land around 6
@@ -25,13 +48,23 @@ export default {
     { key: 'flashMs', label: 'Flash time (ms)', type: 'number', default: 600, min: 150, max: 2000, step: 50 },
     { key: 'gapMs', label: 'Gap between flashes (ms)', type: 'number', default: 300, min: 0, max: 2000, step: 50 },
     { key: 'maxFailures', label: 'Misses allowed', type: 'number', default: 2, min: 1, max: 10, step: 1 },
+    { key: 'showTaps', label: 'Number the tiles I tap (easier)', type: 'toggle', default: false },
   ],
+
+  // Frozen sample for the rules pages: one tile lit mid-sequence.
+  preview() {
+    const marks = { 6: ['lit', ''] };
+    return previewFrame(
+      'Watch',
+      'Remember the order the tiles light up in.',
+      el('div', { class: 'grid tiles', style: { '--n': 4 } }, range(16).map((i) => el('span', { class: `tile ${marks[i]?.[0] ?? ''}` }, marks[i]?.[1] ?? '')))
+    );
+  },
 
   async run(settings, host) {
     const n = settings.gridSize;
     const tileCount = n * n;
-    // A sequence uses distinct tiles, so it can never be longer than the grid.
-    const max = Math.min(settings.maxLength, tileCount);
+    const max = settings.maxLength;
     const start = Math.min(settings.startLength, max);
     const stairs = createStaircase({ start, min: start, max, maxFailures: settings.maxFailures });
 
@@ -57,7 +90,7 @@ export default {
 
     while (!stairs.done) {
       const length = stairs.length;
-      const sequence = shuffle(range(tileCount)).slice(0, length);
+      const sequence = makeSequence(length, tileCount);
 
       reset();
       hud.level(`${length} tiles`);
@@ -68,6 +101,7 @@ export default {
       for (const idx of sequence) {
         if (gone()) return result(stairs);
         tiles[idx].classList.add('lit');
+        sfx('tile');
         await sleep(settings.flashMs);
         tiles[idx].classList.remove('lit');
         await sleep(settings.gapMs);
@@ -76,27 +110,29 @@ export default {
       if (gone()) return result(stairs);
 
       hud.say('Your turn', `Tap the ${length} tiles in the same order.`);
-      const taps = await collectTaps(tiles, length);
+      const count = (done) => hud.level(`Tapped ${done} of ${length}`);
+      count(0);
+      const taps = await collectTaps(tiles, length, { showTaps: settings.showTaps, onTap: count });
+      hud.level(`${length} tiles`);
 
-      // Colour each tap by whether it was right for its position; on a miss,
-      // number the tiles that should have been tapped.
-      let correct = true;
-      taps.forEach((idx, pos) => {
-        const ok = idx === sequence[pos];
-        if (!ok) correct = false;
-        tiles[idx].classList.remove('tapped');
-        tiles[idx].classList.add(ok ? 'right' : 'wrong');
-      });
-      if (!correct) {
-        sequence.forEach((idx, pos) => {
-          if (taps[pos] === idx) return;
+      // Right: the sequence's tiles turn green. Wrong: every tile shows its
+      // place(s) in the sequence, and the first wrong tap is red.
+      reset();
+      const firstWrong = taps.findIndex((idx, pos) => idx !== sequence[pos]);
+      const correct = firstWrong === -1;
+      if (correct) {
+        sequence.forEach((idx) => tiles[idx].classList.add('right'));
+      } else {
+        for (const [idx, label] of orderLabels(sequence)) {
           tiles[idx].classList.add('answer');
-          tiles[idx].textContent = String(pos + 1);
-        });
+          tiles[idx].classList.toggle('multi', label.length > 2);
+          tiles[idx].textContent = label;
+        }
+        tiles[taps[firstWrong]].classList.add('wrong');
       }
       stairs.record(correct);
       if (correct) hud.say('Correct', stairs.done ? 'That’s the longest run.' : `Next: ${stairs.length} tiles.`, 'ok');
-      else hud.say('Missed', 'The outlined tiles show the right order.', 'bad');
+      else hud.say('Missed', `Tap ${firstWrong + 1} went wrong (red). The numbers show the right order.`, 'bad');
       hud.misses(stairs.misses, settings.maxFailures);
       await sleep(correct ? FEEDBACK_MS : FEEDBACK_MS * 2);
       if (gone()) return result(stairs);
@@ -109,8 +145,9 @@ function result(stairs) {
   return { score: stairs.best, metrics: { trials: stairs.trials, misses: stairs.misses } };
 }
 
-// Enable the tiles and resolve once `count` taps have been made.
-function collectTaps(tiles, count) {
+// Enable the tiles and resolve once `count` taps have been made. A tap only
+// flashes, unless showTaps numbers it, and a tile can be tapped again.
+function collectTaps(tiles, count, { showTaps = false, onTap = () => {} } = {}) {
   return new Promise((resolve) => {
     const taps = [];
     const handlers = [];
@@ -124,8 +161,16 @@ function collectTaps(tiles, count) {
     tiles.forEach((tile, i) => {
       handlers[i] = () => {
         taps.push(i);
-        tile.classList.add('tapped');
-        tile.textContent = String(taps.length);
+        // A short flash that fades; a quick second tap restarts it.
+        clearTimeout(tile.pressTimer);
+        tile.classList.add('press');
+        tile.pressTimer = setTimeout(() => tile.classList.remove('press'), 170);
+        if (showTaps) {
+          tile.classList.add('tapped');
+          tile.textContent = tile.textContent ? `${tile.textContent} · ${taps.length}` : String(taps.length);
+          tile.classList.toggle('multi', tile.textContent.length > 2);
+        }
+        onTap(taps.length);
         if (taps.length >= count) finish();
       };
       tile.addEventListener('click', handlers[i]);

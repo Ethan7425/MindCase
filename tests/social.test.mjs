@@ -9,7 +9,7 @@ import { dayKey, dayNumber, previousDay, dailyGameIds, dailySeed, dailyResults, 
 import { points, bar, formatScore, dailyText, resultText, encodeChallenge, decodeChallenge, isLocalAddress, BAR_CELLS } from '../js/lib/share.js';
 import { generateScene } from '../js/games/sceneChange.js';
 import { makeCase } from '../js/games/witness.js';
-import { makeLineup, faceKey } from '../js/lib/faces.js';
+import { makePhotoLineup } from '../js/lib/photos.js';
 import { deal } from '../js/games/cardCount.js';
 import { games, getGame } from '../js/games/index.js';
 
@@ -31,7 +31,7 @@ test('useSeed makes every game generator repeatable', () => {
   const draw = () => ({
     scene: generateScene(16, 6),
     witness: makeCase(5, 4),
-    lineup: makeLineup(2, 6, 'close').lineup.map(faceKey),
+    lineup: makePhotoLineup(2, 6, 'close').lineup.map((p) => p.id),
     cards: deal(10),
   });
   useSeed(1234);

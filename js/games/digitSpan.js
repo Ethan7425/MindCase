@@ -1,7 +1,8 @@
 // Digit Span: watch digits one at a time, type them back (optionally reversed).
 
 import { el, mount, sleep, pick, range } from '../lib/ui.js';
-import { createHud } from '../lib/hud.js';
+import { createHud, previewFrame } from '../lib/hud.js';
+import { sfx } from '../lib/sound.js';
 import { createStaircase } from '../lib/staircase.js';
 
 const DIGIT_SETS = {
@@ -40,6 +41,15 @@ export default {
     { key: 'backward', label: 'Backward (type in reverse)', type: 'toggle', default: false },
     { key: 'maxFailures', label: 'Misses allowed', type: 'number', default: 2, min: 1, max: 10, step: 1 },
   ],
+
+  // Frozen sample for the rules pages.
+  preview() {
+    return previewFrame(
+      'Watch',
+      'Remember the digits in order.',
+      el('div', { class: 'board digit-board' }, el('div', { class: 'digit-display' }, '7'), el('p', { class: 'digit-position' }, '3 / 5'))
+    );
+  },
 
   async run(settings, host) {
     const digits = DIGIT_SETS[settings.digitSet] ?? DIGIT_SETS['0-9'];
@@ -85,6 +95,7 @@ export default {
       for (const [i, d] of sequence.entries()) {
         if (gone()) return result(stairs);
         display.textContent = d;
+        sfx('strike');
         position.textContent = `${i + 1} / ${length}`;
         await sleep(settings.msPerDigit);
         display.textContent = '';

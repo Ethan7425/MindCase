@@ -3,6 +3,7 @@
 
 import { el, add } from '../lib/ui.js';
 import { games, caseNumber } from '../games/index.js';
+import { previewFigure } from '../lib/hud.js';
 import { FILES_PER_DAY } from '../lib/daily.js';
 
 const GENERAL = [
@@ -52,6 +53,7 @@ export function render(view) {
       steps: game.instructions,
       foot: `Scored in ${game.scoreUnit === '%' ? 'percent' : game.scoreUnit}.`,
       href: `#/play/${game.id}`,
+      game,
     })),
   ];
 
@@ -89,6 +91,7 @@ export function render(view) {
             { class: 'panel settings-section topic', id: `topic-${s.id}` },
             s.label ? el('p', { class: 'file-label mono' }, s.label) : null,
             el('h2', {}, s.title),
+            s.game ? previewFigure(s.game) : null,
             s.body.map((p) => el('p', {}, p)),
             s.steps?.length ? el('ol', { class: 'procedure' }, s.steps.map((line) => el('li', {}, line))) : null,
             s.foot ? el('p', { class: 'muted' }, s.foot) : null,

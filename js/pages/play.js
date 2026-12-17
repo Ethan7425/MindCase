@@ -6,7 +6,7 @@
 // A session is saved only if the stage is still in the document when the
 // game's run() resolves; quitting or navigating away detaches it.
 
-import { el, mount } from '../lib/ui.js';
+import { el, svg, mount } from '../lib/ui.js';
 import { smiley } from '../lib/smiley.js';
 import { useSeed, newSeed } from '../lib/random.js';
 import { games, getGame, caseNumber } from '../games/index.js';
@@ -14,6 +14,9 @@ import { currentSettings, defaultSettings } from '../lib/settings.js';
 import { dayKey, dayNumber, dailyGameIds, dailySeed, dailyResults } from '../lib/daily.js';
 import { formatScore, points, resultText, encodeChallenge, decodeChallenge, challengeLink } from '../lib/share.js';
 import { shareSheet } from '../lib/shareSheet.js';
+import { previewFigure } from '../lib/hud.js';
+import { sfx, toggleSound, soundLevel } from '../lib/sound.js';
+import { standing, ordinal, round1, trendLine } from '../lib/history.js';
 import { addSession, bestScore, getProfile, getSessions } from '../storage.js';
 
 // ---- Entry points (one per route) -------------------------------------------
@@ -111,8 +114,10 @@ function showBrief(view, game, mode) {
     el(
       'section',
       { class: 'panel brief' },
+      el('a', { class: 'back-link', href: '#/' }, el('span', { 'aria-hidden': 'true' }, '←'), ' All cases'),
       fileLabel(mode.label),
       el('h1', {}, game.name),
+      previewFigure(game),
       el('p', { class: 'lede' }, game.description),
       note,
       game.instructions?.length ? el('ol', { class: 'procedure' }, game.instructions.map((line) => el('li', {}, line))) : null,
@@ -130,7 +135,7 @@ function showBrief(view, game, mode) {
       )
     )
   );
-  if (!closedToday) start.focus();
+  if (!closedToday) start.focus({ preventScroll: true }); // keep the title and back link in view
 }
 
 // Readable value of a setting for the brief.
@@ -166,7 +171,12 @@ async function runGame(view, game, mode) {
       'header',
       { class: 'stage-bar' },
       el('div', { class: 'stage-name' }, el('h1', { class: 'stage-title' }, game.name), el('p', { class: 'stage-mode' }, modeLine(mode))),
-      el('button', { class: 'quit', type: 'button', onclick: () => showBrief(view, game, mode) }, el('span', { 'aria-hidden': 'true' }, '✕'), ' Quit')
+      el(
+        'div',
+        { class: 'stage-tools' },
+        soundButton(),
+        el('button', { class: 'quit', type: 'button', onclick: () => showBrief(view, game, mode) }, el('span', { 'aria-hidden': 'true' }, '✕'), ' Quit')
+      )
     ),
     host
   );
@@ -191,6 +201,7 @@ async function runGame(view, game, mode) {
   if (!stage.isConnected) return; // quit or navigated away: save nothing
   document.body.classList.remove('playing');
 
+  const previous = getSessions();
   const previousBest = bestScore(game.id);
   const session = {
     gameId: game.id,
@@ -204,17 +215,18 @@ async function runGame(view, game, mode) {
   if (mode.kind === 'daily') session.day = mode.day;
   if (mode.kind === 'challenge') session.rival = mode.rival;
   const saved = addSession(session);
-  showResult(view, game, mode, session, previousBest, saved);
+  showResult(view, game, mode, session, previousBest, saved, standing(previous, game.id, session.score));
 }
 
 // ---- Result -------------------------------------------------------------------
 
-function showResult(view, game, mode, session, previousBest, saved) {
+function showResult(view, game, mode, session, previousBest, saved, history) {
   const { score } = session;
   const isRecord = score > 0 && (previousBest === null || score > previousBest);
   const facts = Object.entries(session.metrics).filter(([, v]) => typeof v === 'number');
   const name = (getProfile().name ?? '').trim();
 
+  const scoreNum = el('span', { class: 'num' }, String(score));
   mount(view,
     el(
       'section',
@@ -226,21 +238,138 @@ function showResult(view, game, mode, session, previousBest, saved) {
       el(
         'p',
         { class: 'big-score' },
-        el('span', { class: 'num' }, String(score)),
+        scoreNum,
         el('span', { class: 'unit' }, game.scoreUnit),
-        isRecord ? el('span', { class: 'badge' }, 'New record') : null
+        isRecord ? el('span', { class: 'badge' }, history.runs > 1 ? 'New record' : 'First on file') : null
       ),
       facts.length
         ? el('ul', { class: 'facts' }, facts.map(([k, v]) => el('li', {}, el('span', { class: 'num' }, String(v)), ' ', humanize(k))))
         : null,
       mode.kind === 'challenge' ? versus(game, score, name, mode.rival) : null,
-      el('p', { class: 'best-line' }, el('span', { class: 'label' }, 'Personal best'), el('span', { class: 'num' }, formatScore(game, bestScore(game.id)))),
+      standingBlock(game, score, history),
       saved ? null : el('p', { class: 'warn' }, 'This session could not be saved (browser storage is full or disabled).'),
       mode.kind === 'daily' ? dailyNext(mode.day) : replayActions(view, game, mode)
     ),
     mode.kind === 'daily' ? null : singleShare(game, mode, session, name)
   );
-  view.querySelector('.result .btn')?.focus();
+  view.querySelector('.result .btn')?.focus({ preventScroll: true });
+  playResultIn(view, scoreNum, score, isRecord && history.runs > 1);
+}
+
+// ---- Result: entrance ---------------------------------------------------------
+
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// The score counts up, then the stamp comes down (with its thump), then the
+// record bell. The timings match the CSS animation delays on .result.
+function playResultIn(view, scoreNum, score, record) {
+  const panel = view.querySelector('.result');
+  if (!panel) return;
+  panel.classList.add('enter');
+  countUp(scoreNum, score, 750);
+  const later = (ms, fn) => setTimeout(() => panel.isConnected && fn(), calm() ? 0 : ms);
+  later(820, () => sfx('stamp'));
+  if (record) later(1250, () => sfx('bell'));
+}
+
+function countUp(node, to, ms) {
+  if (calm() || !Number.isFinite(to) || to <= 0) return;
+  const start = performance.now();
+  const step = (now) => {
+    const k = Math.min(1, (now - start) / ms);
+    const eased = 1 - (1 - k) ** 3;
+    node.textContent = String(Math.round(to * eased));
+    if (k < 1 && node.isConnected) requestAnimationFrame(step);
+  };
+  node.textContent = '0';
+  requestAnimationFrame(step);
+}
+
+// ---- Result: your record --------------------------------------------------------
+
+// Rank among your runs of this file, the average of your recent runs, and a
+// small trend line with this run as the last point.
+function standingBlock(game, score, history) {
+  if (history.runs === 1) {
+    return el(
+      'div',
+      { class: 'standing first' },
+      el('p', { class: 'standing-title mono' }, 'Your record'),
+      el('p', { class: 'standing-note' }, 'First run on file. From the next one, each result is measured against your own history.')
+    );
+  }
+  const best = history.rank === 1;
+  const unit = game.scoreUnit;
+  return el(
+    'div',
+    { class: 'standing' },
+    el('p', { class: 'standing-title mono' }, `Your record · ${history.runs} runs`),
+    el(
+      'dl',
+      { class: 'standing-stats' },
+      el(
+        'div',
+        {},
+        el('dt', {}, 'This run'),
+        el('dd', {}, el('span', { class: 'num' }, best ? 'Best yet' : ordinal(history.rank)), el('span', { class: 'note' }, `of ${history.runs} runs`))
+      ),
+      el(
+        'div',
+        {},
+        el('dt', {}, 'Average'),
+        el(
+          'dd',
+          {},
+          el('span', { class: 'num' }, formatScore(game, round1(history.average))),
+          el('span', { class: `note ${history.delta > 0 ? 'up' : history.delta < 0 ? 'down' : ''}` }, trendLine(history.delta, unit))
+        )
+      ),
+      el(
+        'div',
+        {},
+        el('dt', {}, 'Best'),
+        el('dd', {}, el('span', { class: 'num' }, formatScore(game, Math.max(history.best, score))), el('span', { class: 'note' }, best && score > history.best ? 'just now' : 'on record'))
+      )
+    ),
+    trendChart(history.recent, Math.max(history.best, score))
+  );
+}
+
+function trendChart(scores, best) {
+  const W = 480;
+  const H = 80;
+  const pad = 8;
+  const top = Math.max(best, 1);
+  const x = (i) => pad + (i * (W - pad * 2)) / Math.max(1, scores.length - 1);
+  const y = (v) => H - pad - (v / top) * (H - pad * 2);
+  const points = scores.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
+  const last = scores.length - 1;
+  return el(
+    'figure',
+    { class: 'trend' },
+    svg(
+      'svg',
+      { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Your last ${scores.length} scores: ${scores.join(', ')}` },
+      svg('line', { class: 'trend-best', x1: pad, x2: W - pad, y1: y(best), y2: y(best) }),
+      svg('polygon', { class: 'trend-area', points: `${x(0)},${H - pad} ${points.join(' ')} ${x(last)},${H - pad}` }),
+      svg('polyline', { class: 'trend-line', points: points.join(' '), pathLength: 1 }),
+      scores.map((v, i) => svg('circle', { class: i === last ? 'trend-now' : 'trend-dot', cx: x(i), cy: y(v), r: i === last ? 4.5 : 2.2 }))
+    ),
+    el('figcaption', { class: 'mono' }, `Last ${scores.length} runs · dashed line: your best`)
+  );
+}
+
+// Speaker button in the stage bar: sound on/off without leaving the game.
+function soundButton() {
+  const button = el('button', { class: 'sound-toggle', type: 'button' });
+  const paint = (on) => {
+    button.textContent = on ? '♪ Sound on' : '♪ Sound off';
+    button.setAttribute('aria-pressed', String(on));
+    button.classList.toggle('off', !on);
+  };
+  paint(soundLevel() !== 'off');
+  button.addEventListener('click', () => paint(toggleSound()));
+  return button;
 }
 
 function replayActions(view, game, mode) {

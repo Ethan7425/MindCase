@@ -9,6 +9,7 @@
 // layout, and call say() at every phase change.
 
 import { el, range } from './ui.js';
+import { sfx } from './sound.js';
 
 export function createHud() {
   const progress = el('span', { class: 'hud-progress' });
@@ -29,6 +30,8 @@ export function createHud() {
       prompt.textContent = text;
       prompt.className = tone ? `game-status ${tone}` : 'game-status';
       node.dataset.tone = tone ?? '';
+      if (tone === 'ok') sfx('right');
+      if (tone === 'bad') sfx('wrong');
     },
 
     /** "Round 2 of 3" with a pip per round (pips only up to 12). */
@@ -84,4 +87,24 @@ export function waitForNext(button, label) {
       { once: true }
     );
   });
+}
+
+/**
+ * A frozen miniature of a game for the rules pages: the HUD's step and
+ * prompt above a sample board, built from the game's real pieces so it
+ * always matches. Inert: nothing in it can be focused or clicked.
+ */
+export function previewFrame(step, prompt, ...board) {
+  return el(
+    'div',
+    { class: 'preview game', inert: true, 'aria-hidden': 'true' },
+    el('div', { class: 'hud' }, el('p', { class: 'hud-step' }, step), el('p', { class: 'game-status' }, prompt)),
+    ...board
+  );
+}
+
+/** A frozen miniature of the game, if it provides one (see previewFrame above). */
+export function previewFigure(game) {
+  if (!game.preview) return null;
+  return el('figure', { class: 'preview-figure' }, game.preview(), el('figcaption', {}, 'What it looks like'));
 }
