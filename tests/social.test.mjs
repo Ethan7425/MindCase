@@ -228,3 +228,99 @@ test('a finished stale run cannot reset a newer run’s seed', () => {
   useSeed(null);
   assert.deepEqual([a, b], [a2, b2]);
 });
+
+// ---- Daily roster and themes ----
+
+import { rosterOn } from '../js/lib/daily.js';
+import { THEMES, resolveTheme, PREFS_SCHEMA } from '../js/lib/prefs.js';
+import { readFileSync } from 'node:fs';
+
+test('a game added later never changes earlier daily cases', () => {
+  const before = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+  const after = [...before.map((id) => ({ id })), { id: 'h', since: '2026-12-18' }];
+  for (const day of ['2026-12-01', '2026-12-10', '2026-12-17']) {
+    assert.deepEqual(rosterOn(day, after), before);
+    assert.deepEqual(dailyGameIds(day, after), dailyGameIds(day, before));
+  }
+  assert.deepEqual(rosterOn('2026-12-18', after), [...before, 'h']);
+  for (const g of games) if (g.since) assert.match(g.since, /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('every theme has a CSS block, and the early script in index.html knows them all', () => {
+  const css = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const early = html.match(/\/\^\((.*?)\)\$\//)[1].split('|').sort();
+  const real = THEMES.map((t) => t.value).filter((v) => v !== 'auto');
+  assert.deepEqual(early, [...real].sort());
+  for (const theme of real) assert.ok(css.includes(`[data-theme='${theme}']`), theme);
+  assert.deepEqual(PREFS_SCHEMA[0].options.map((o) => o.value), THEMES.map((t) => t.value));
+  assert.equal(resolveTheme('auto', true), 'day');
+  assert.equal(resolveTheme('auto', false), 'night');
+  assert.equal(resolveTheme('lab', true), 'lab');
+});
+
+// ---- Backups ----
+
+import { makeBackup, checkBackup, mergeBackup, backupToText, readBackup } from '../js/lib/backup.js';
+
+const run = (gameId, at, score = 50, extra = {}) => ({ gameId, at, score, mode: 'practice', seed: 1, settings: {}, metrics: {}, ...extra });
+
+test('backup: merging adds new runs, keeps one copy of shared runs, never removes', () => {
+  const local = { profile: { name: 'Sam' }, sessions: [run('lineup', 1), run('plates', 5)], settings: { lineup: { rounds: 5 } }, prefs: { theme: 'lab' } };
+  const backup = checkBackup(
+    makeBackup({ profile: { name: 'Other' }, sessions: [run('lineup', 1), run('names', 3), run('names', 9)], settings: { lineup: { rounds: 1 }, plates: { cars: 2 } }, prefs: { theme: 'day' } })
+  );
+  const m = mergeBackup(local, backup);
+  assert.equal(m.added, 2);
+  assert.equal(m.already, 1);
+  assert.deepEqual(m.sessions.map((s) => s.at), [1, 3, 5, 9], 'oldest first, no duplicate');
+  assert.equal(m.profile.name, 'Sam', 'local name wins');
+  assert.equal(m.settings.lineup.rounds, 5, 'local settings win');
+  assert.equal(m.settings.plates.cars, 2, 'backup fills in what is missing');
+  assert.equal(m.prefs.theme, 'lab');
+  const empty = mergeBackup({ profile: {}, sessions: [], settings: {}, prefs: {} }, backup);
+  assert.equal(empty.profile.name, 'Other');
+  assert.equal(empty.prefs.theme, 'day');
+});
+
+test('backup: text form round-trips, survives line breaks, rejects junk', async () => {
+  const sessions = Array.from({ length: 300 }, (_, i) => run(games[i % games.length].id, 1_700_000_000_000 + i * 1000, i % 100, { day: '2026-12-01' }));
+  const backup = makeBackup({ profile: { name: 'Ana' }, sessions, settings: {}, prefs: {} });
+  const text = await backupToText(backup);
+  assert.match(text, /^MINDCASE1\.[A-Za-z0-9_-]+$/);
+  assert.ok(text.length < JSON.stringify(backup).length / 3, 'compressed');
+  const wrapped = text.replace(/(.{70})/g, '$1\n'); // pasted through a mail app
+  const back = await readBackup(wrapped);
+  assert.equal(back.sessions.length, 300);
+  assert.equal(back.profile.name, 'Ana');
+  assert.equal((await readBackup(JSON.stringify(backup))).sessions.length, 300, 'a backup file reads too');
+  await assert.rejects(readBackup('hello'), /isn’t a complete backup/);
+  await assert.rejects(readBackup(text.slice(0, -20)), /isn’t a complete backup/);
+  await assert.rejects(readBackup('{"app":"other"}'), /not a Mindcase backup/);
+  const junk = checkBackup({ app: 'mindcase', version: 1, sessions: [run('a', 1), { gameId: 'b' }, null, 'x'] });
+  assert.equal(junk.sessions.length, 1, 'broken runs are dropped');
+});
+
+// ---- Mistake review ----
+
+import { handReview } from '../js/games/cardCount.js';
+import { describeChange, cellName } from '../js/games/sceneChange.js';
+
+test('review: a missed hand lists the running count card by card', () => {
+  const cards = [{ rank: '5', suit: { symbol: '♥', red: true } }, { rank: 'K', suit: { symbol: '♠', red: false } }, { rank: '2', suit: { symbol: '♦', red: true } }];
+  const r = handReview(cards, 'hilo', null, 1);
+  assert.deepEqual(r.cards.map((c) => c.running), ['+1', '0', '+1']);
+  assert.equal(r.yours, 'Don’t know');
+  assert.equal(r.answer, '+1');
+  assert.equal(handReview(cards, 'sum', 20, 17).cards.at(-1).running, '17');
+});
+
+test('review: scene changes read as plain sentences', () => {
+  const before = [{ cell: 0, shape: 'circle', color: 0 }, { cell: 6, shape: 'square', color: 1 }];
+  const after = [{ cell: 2, shape: 'circle', color: 0 }, { cell: 6, shape: 'square', color: 3 }, { cell: 8, shape: 'triangle', color: 2 }];
+  assert.equal(cellName(5, 3), 'row 2, column 3');
+  assert.equal(describeChange({ type: 'moved', cells: [0, 2] }, before, after, 3), 'The red circle moved from row 1, column 1 to row 1, column 3.');
+  assert.equal(describeChange({ type: 'recolored', cells: [6] }, before, after, 3), 'The blue square at row 3, column 1 turned yellow.');
+  assert.equal(describeChange({ type: 'added', cells: [8] }, before, after, 3), 'A green triangle appeared at row 3, column 3.');
+  assert.equal(describeChange({ type: 'removed', cells: [6] }, before, after, 3), 'The blue square at row 3, column 1 disappeared.');
+});

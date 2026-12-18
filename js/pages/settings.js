@@ -5,16 +5,18 @@
 // load() must return validated values (what the game will actually use).
 // One section is app-wide (appearance); the rest come from the games.
 
-import { el, add } from '../lib/ui.js';
+import { el, add, mount } from '../lib/ui.js';
 import { games, caseNumber } from '../games/index.js';
 import { currentSettings, resolveSettings } from '../lib/settings.js';
 import { setSettings, resetSettings, setPrefs, resetPrefs } from '../storage.js';
-import { PREFS_SCHEMA, currentPrefs, applyPrefs } from '../lib/prefs.js';
+import { PREFS_SCHEMA, THEMES, currentPrefs, applyPrefs } from '../lib/prefs.js';
 import { installPanel } from '../lib/pwa.js';
+import { levelSwitch, presetSettings } from '../lib/presets.js';
 
 function gameSection(game) {
   return {
     id: game.id,
+    game,
     title: game.name,
     label: `No. ${caseNumber(game)}`,
     description: game.description,
@@ -28,7 +30,8 @@ function gameSection(game) {
 const appearanceSection = {
   id: 'appearance',
   title: 'Appearance & sound',
-  description: 'How the whole app looks and sounds. Applies straight away. Sounds are made in your browser as you play: typewriter keys, cards on felt, a camera shutter, cars going by.',
+  description: 'How the whole app looks and sounds. Changes apply and are kept straight away. Sounds are made in your browser as you play: typewriter keys, cards on felt, a camera shutter, cars going by.',
+  instant: true,
   schema: PREFS_SCHEMA,
   load: currentPrefs,
   save: (values) => {
@@ -98,14 +101,34 @@ function renderSection(section) {
     el(
       'div',
       { class: 'actions' },
-      el('button', { class: 'btn', type: 'submit' }, 'Save'),
+      el('button', { class: 'btn', type: 'submit', hidden: Boolean(section.instant) }, 'Save'),
       el('button', { class: 'btn btn-ghost', type: 'button', onclick: onReset }, 'Reset to defaults'),
       status
     )
   );
 
+  // Easy / Standard / Hard above a game's fields; it follows hand edits too.
+  const levelHost = section.game ? el('div', { class: 'level-host' }) : null;
+  const drawLevel = () =>
+    levelHost &&
+    mount(
+      levelHost,
+      levelSwitch(section.game, section.load(), (level) => {
+        if (level === 'standard') section.reset();
+        else section.save(presetSettings(section.game, level));
+        fill(section.load());
+        drawLevel();
+        levelHost.querySelector(`[data-level="${level}"]`)?.focus({ preventScroll: true });
+        flash(status, 'Saved', 'ok');
+      })
+    );
+
   const fill = (values) => controls.forEach((c) => c.set(values[c.field.key]));
   fill(section.load());
+  drawLevel();
+
+  // Instant sections (appearance) save on every change: no Save button.
+  if (section.instant) form.addEventListener('change', () => form.requestSubmit());
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -115,6 +138,7 @@ function renderSection(section) {
     const ok = section.save(resolveSettings(section.schema, raw));
     const shown = section.load();
     fill(shown);
+    drawLevel();
     const adjusted = controls.some((c) => c.field.type === 'number' && Number(raw[c.field.key]) !== shown[c.field.key]);
     if (!ok) flash(status, 'Could not save (storage unavailable).', 'bad');
     else flash(status, adjusted ? 'Saved. Some values were adjusted to the allowed range.' : 'Saved', 'ok');
@@ -123,6 +147,7 @@ function renderSection(section) {
   function onReset() {
     section.reset();
     fill(section.load());
+    drawLevel();
     flash(status, 'Defaults restored', 'ok');
   }
 
@@ -132,6 +157,7 @@ function renderSection(section) {
     section.label ? el('p', { class: 'file-label mono' }, section.label) : null,
     el('h2', { id: `s-${section.id}` }, section.title),
     section.description ? el('p', { class: 'muted' }, section.description) : null,
+    levelHost,
     form
   );
 }
@@ -150,6 +176,8 @@ function fieldControl(sectionId, field) {
     const row = el('div', { class: 'field field-toggle' }, input, el('label', { for: id }, field.label));
     return { field, row, get, set };
   }
+
+  if (field.display === 'swatches') return swatchControl(id, field);
 
   if (field.type === 'select') {
     input = el(
@@ -176,6 +204,45 @@ function fieldControl(sectionId, field) {
   const hint = field.type === 'number' ? el('span', { class: 'hint mono' }, `${field.min}–${field.max}`) : null;
   const row = el('div', { class: 'field' }, el('label', { for: id }, field.label), input, hint);
   return { field, row, get, set };
+}
+
+// A radio group of theme samples: each sample wears its own theme's colours
+// (the CSS theme blocks apply to any element with data-theme).
+function swatchControl(id, field) {
+  const notes = Object.fromEntries(THEMES.map((t) => [t.value, t.note]));
+  const sample = (theme) =>
+    el(
+      'span',
+      { class: 'theme-sample', dataset: { theme }, 'aria-hidden': 'true' },
+      el('span', { class: 'ts-top' }, el('span', { class: 'ts-brand' }), el('span', { class: 'ts-nav' })),
+      el('span', { class: 'ts-folder' }),
+      el('span', { class: 'ts-panel' }, el('span', { class: 'ts-line' }), el('span', { class: 'ts-line short' }), el('span', { class: 'ts-btn' }))
+    );
+  const radios = field.options.map((o) =>
+    el('input', { type: 'radio', name: id, value: o.value, id: `${id}-${o.value}`, class: 'sr-only' })
+  );
+  const cards = field.options.map((o, i) =>
+    el(
+      'label',
+      { class: 'theme-card', for: `${id}-${o.value}` },
+      radios[i],
+      o.value === 'auto' ? el('span', { class: 'theme-split' }, sample('night'), sample('day')) : sample(o.value),
+      el('span', { class: 'theme-name' }, o.label),
+      el('span', { class: 'theme-note' }, notes[o.value] ?? '')
+    )
+  );
+  const row = el(
+    'fieldset',
+    { class: 'field field-swatches' },
+    el('legend', {}, field.label),
+    el('div', { class: 'theme-cards' }, cards)
+  );
+  return {
+    field,
+    row,
+    get: () => radios.find((r) => r.checked)?.value ?? field.default,
+    set: (v) => radios.forEach((r) => (r.checked = r.value === String(v))),
+  };
 }
 
 function flash(node, text, kind) {

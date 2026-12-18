@@ -3,6 +3,7 @@
 // button shows (text by default). Number keys 1–9 pick an option.
 // Optional: q.figure (a node shown under the question, e.g. a face) and
 // q.layout (an extra class on the question, for game-specific layouts).
+// After an answer, q.chosen holds the option picked (for the mistake review).
 
 import { el, mount } from './ui.js';
 
@@ -32,6 +33,7 @@ export function askQuestion(board, q, render = (option) => option) {
     function choose(i) {
       document.removeEventListener('keydown', onKey);
       const right = q.options[i] === q.answer;
+      q.chosen = q.options[i];
       buttons.forEach((b, j) => {
         b.disabled = true;
         if (q.options[j] === q.answer) b.classList.add('right');

@@ -12,14 +12,14 @@ import { getProfile, getSessions } from '../storage.js';
 export function render(view) {
   const day = dayKey();
   const number = dayNumber(day);
-  const ids = games.map((g) => g.id);
+  const roster = games; // the daily draw reads each game's `since`
   const sessions = getSessions();
   const done = dailyResults(sessions, day);
-  const files = dailyGameIds(day, ids).map(getGame);
+  const files = dailyGameIds(day, roster).map(getGame);
   const rows = files.map((game) => ({ game, score: done[game.id]?.score ?? null }));
   const closed = rows.filter((r) => r.score != null).length;
   const total = rows.reduce((sum, r) => sum + (r.score == null ? 0 : points(r.game, r.score)), 0);
-  const streak = currentStreak(sessions, ids, day);
+  const streak = currentStreak(sessions, roster, day);
   const complete = closed === rows.length;
   const name = (getProfile().name ?? '').trim();
   const next = files.find((g) => !(g.id in done));

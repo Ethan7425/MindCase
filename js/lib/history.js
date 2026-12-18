@@ -1,6 +1,9 @@
 // How a new score stands against your own past runs of the same file:
-// rank, average, best, and the recent trend for the result page.
-// Pure: it gets the sessions saved *before* this run.
+// rank, average, best, and the recent trend for the result page; and a
+// summary of past runs for the brief and the Record page.
+// Pure: it gets the sessions saved *before* this run, and an optional
+// `same(session)` test so runs only compare with runs played the same way
+// (see conditionsOf in presets.js).
 
 const RECENT = 12; // runs drawn in the trend line, this one included
 const AVERAGE_OF = 10; // recent runs the average is taken over
@@ -14,8 +17,8 @@ const AVERAGE_OF = 10; // recent runs the average is taken over
  *   delta    score − average (null on a first run)
  *   recent   up to 12 scores, oldest first, ending with this one
  */
-export function standing(previous, gameId, score) {
-  const past = previous.filter((s) => s.gameId === gameId && typeof s.score === 'number').sort((a, b) => a.at - b.at);
+export function standing(previous, gameId, score, same = () => true) {
+  const past = previous.filter((s) => s.gameId === gameId && typeof s.score === 'number' && same(s)).sort((a, b) => a.at - b.at);
   const scores = past.map((s) => s.score);
   const lastFew = scores.slice(-AVERAGE_OF);
   const average = lastFew.length ? lastFew.reduce((a, b) => a + b, 0) / lastFew.length : null;
@@ -50,3 +53,33 @@ export function trendLine(delta, unit) {
   const amount = unit === '%' ? `${round1(size)} %` : `${round1(size)} ${size === 1 ? unit.replace(/s$/, '') : unit}`;
   return `${amount} ${delta > 0 ? 'above' : 'below'} your average`;
 }
+
+/**
+ * Past runs of one file, for the brief and the Record page:
+ * { runs, average (of up to the last 10), best, last, delta (last − the
+ * average of the runs before it) }, or null with no runs.
+ */
+export function summary(sessions, gameId, same = () => true) {
+  const scores = sessions
+    .filter((s) => s.gameId === gameId && typeof s.score === 'number' && same(s))
+    .sort((a, b) => a.at - b.at)
+    .map((s) => s.score);
+  if (!scores.length) return null;
+  const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+  const before = scores.slice(0, -1).slice(-AVERAGE_OF);
+  const last = scores.at(-1);
+  return {
+    runs: scores.length,
+    average: mean(scores.slice(-AVERAGE_OF)),
+    averageOf: Math.min(scores.length, AVERAGE_OF),
+    best: Math.max(...scores),
+    last,
+    delta: before.length ? last - mean(before) : null,
+  };
+}
+
+/**
+ * Where a score sits against a published range { low, high }:
+ * 'below' | 'within' | 'above'.
+ */
+export const againstRange = (score, { low, high }) => (score < low ? 'below' : score > high ? 'above' : 'within');

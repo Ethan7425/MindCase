@@ -354,6 +354,11 @@ export default {
     'The wrong answers are close: one character off, the other side, ten minutes out.',
   ],
   scoreUnit: '%',
+  // Easy and Hard, as changes to the defaults (Standard). See lib/presets.js.
+  presets: {
+    easy: { details: 4, choices: 3, studyMs: 20000, delayMs: 0 },
+    hard: { details: 8, choices: 5, studyMs: 12000, delayMs: 5000 },
+  },
   settings: [
     { key: 'rounds', label: 'Accounts to read', type: 'number', default: 3, min: 1, max: 10, step: 1 },
     { key: 'details', label: 'Details per statement', type: 'number', default: 5, min: 2, max: 11, step: 1 },
@@ -395,9 +400,11 @@ export default {
     const gone = () => !host.isConnected;
     let asked = 0;
     let correct = 0;
+    const review = [];
     const done = () => ({
       score: asked ? Math.round((correct / asked) * 100) : 0,
       metrics: { questions: asked, correct },
+      review,
     });
 
     for (let round = 1; round <= settings.rounds; round++) {
@@ -427,6 +434,7 @@ export default {
         const right = await askQuestion(board, q);
         asked++;
         if (right) correct++;
+        else review.push({ label: `File ${round}`, prompt: q.prompt, yours: q.chosen, answer: q.answer });
         if (right) hud.say('Correct', '', 'ok');
         else hud.say('Wrong', `It was ${q.answer}.`, 'bad');
         await sleep(right ? FEEDBACK_MS : FEEDBACK_MS * 1.6);

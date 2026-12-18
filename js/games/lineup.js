@@ -27,6 +27,11 @@ export default {
     'Mark everyone you saw, then press Done. Wrong picks cancel out right ones.',
   ],
   scoreUnit: '%',
+  // Easy and Hard, as changes to the defaults (Standard). See lib/presets.js.
+  presets: {
+    easy: { suspects: 1, lineupSize: 4, studyMs: 7000 },
+    hard: { suspects: 3, lineupSize: 8, studyMs: 4000, delayMs: 4000, similarity: 'close' },
+  },
   settings: [
     { key: 'rounds', label: 'Lineups', type: 'number', default: 3, min: 1, max: 10, step: 1 },
     { key: 'suspects', label: 'Suspects to memorise', type: 'number', default: 2, min: 1, max: 6, step: 1 },
@@ -75,9 +80,11 @@ export default {
     const scores = [];
     let hits = 0;
     let falsePositives = 0;
+    const review = [];
     const result = () => ({
       score: meanScore(scores),
       metrics: { rounds: scores.length, hits, falsePositives },
+      review,
     });
 
     for (let round = 1; round <= settings.rounds; round++) {
@@ -133,6 +140,11 @@ export default {
       scores.push(r.score);
       hits += r.hits;
       falsePositives += r.falsePositives;
+      const missedFaces = [...targets].filter((i) => !marked.has(i)).map((i) => ({ src: lineup[i].src, caption: 'Missed', tone: 'ok' }));
+      const wrongFaces = [...marked].filter((i) => !targets.has(i)).map((i) => ({ src: lineup[i].src, caption: 'Wrong pick', tone: 'bad' }));
+      if (missedFaces.length || wrongFaces.length) {
+        review.push({ kind: 'faces', label: `Lineup ${round}`, faces: [...missedFaces, ...wrongFaces] });
+      }
 
       cards.forEach((card, i) => {
         const verdict =
@@ -142,7 +154,7 @@ export default {
         card.append(el('span', { class: 'verdict-tag' }, verdict[1]));
       });
       const wrong = r.falsePositives ? ` · ${r.falsePositives} wrong ${r.falsePositives === 1 ? 'pick' : 'picks'}` : '';
-      hud.say(`Picked out ${r.hits} of ${targets.size}`, `Round score ${r.score}%${wrong}.`, r.score === 100 ? 'ok' : r.score === 0 ? 'bad' : null);
+      hud.say(`Picked out ${r.hits} of ${targets.size}`, `Round score ${Math.round(r.score)}%${wrong}.`, r.score === 100 ? 'ok' : r.score === 0 ? 'bad' : null);
       await waitForNext(next, round < settings.rounds ? 'Next lineup' : 'See result');
       if (gone()) return result();
     }

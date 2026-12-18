@@ -20,12 +20,12 @@ export function render(view) {
 function today(name) {
   const day = dayKey();
   const sessions = getSessions();
-  const ids = games.map((g) => g.id);
+  const roster = games; // the daily draw reads each game's `since`
   const done = dailyResults(sessions, day);
-  const files = dailyGameIds(day, ids).map(getGame);
+  const files = dailyGameIds(day, roster).map(getGame);
   const closed = files.filter((g) => g.id in done).length;
   const total = files.reduce((sum, g) => sum + (g.id in done ? points(g, done[g.id].score) : 0), 0);
-  const streak = currentStreak(sessions, ids, day);
+  const streak = currentStreak(sessions, roster, day);
   const next = files.find((g) => !(g.id in done));
 
   const status =

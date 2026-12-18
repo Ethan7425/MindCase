@@ -16,6 +16,15 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <!-- Status bar drawn over the page (no black strip); body pads the safe areas. -->
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- Theme before first paint, so a light theme never flashes dark on
+         launch. lib/prefs.js takes over (and validates) once the app loads. -->
+    <script>
+      try {
+        var t = (JSON.parse(localStorage.getItem('mindcase:v1:prefs')) || {}).theme;
+        if (t === 'auto') t = matchMedia('(prefers-color-scheme: light)').matches ? 'day' : 'night';
+        if (/^(night|day|lab|ledger|carbon|notes)$/.test(t)) document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
     <link rel="stylesheet" href="css/style.css" />
     <script type="module" src="js/app.js"></script>
   </head>

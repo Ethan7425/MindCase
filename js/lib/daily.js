@@ -23,10 +23,18 @@ export const previousDay = (key) => dayKey(Date.parse(`${key}T00:00:00Z`) - DAY_
 /** Milliseconds until the next case opens. */
 export const msUntilNextDay = (now = Date.now()) => DAY_MS - (now % DAY_MS);
 
+/**
+ * The games in the draw on a given day. Entries are ids, or games with an
+ * optional `since` day key: a game added later stays out of earlier days,
+ * so adding one never rewrites past cases (or the streaks built on them).
+ */
+export const rosterOn = (key, games) =>
+  games.filter((g) => typeof g === 'string' || !g.since || g.since <= key).map((g) => (typeof g === 'string' ? g : g.id));
+
 /** The ids of the day's files, in play order. Depends only on the day and the registry. */
-export function dailyGameIds(key, gameIds, count = FILES_PER_DAY) {
+export function dailyGameIds(key, games, count = FILES_PER_DAY) {
   const rand = seeded(hashString(`mindcase:${key}`));
-  const ids = gameIds.slice();
+  const ids = rosterOn(key, games);
   for (let i = ids.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
     [ids[i], ids[j]] = [ids[j], ids[i]];

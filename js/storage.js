@@ -78,6 +78,11 @@ export function addSession(session) {
   return write('sessions', trimmed);
 }
 
+/** Replace every session at once (restoring a backup). */
+export function setSessions(sessions) {
+  return write('sessions', sessions.slice(-MAX_SESSIONS));
+}
+
 export function bestScore(gameId) {
   let best = null;
   for (const s of getSessions()) {

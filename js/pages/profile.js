@@ -1,9 +1,13 @@
-// Record: name, daily streaks, per-game progress, recent sessions, export, delete.
+// Record: name, daily streaks, per-game progress, recent sessions, backup, delete.
 
 import { el, formatDate, mount } from '../lib/ui.js';
 import { games, getGame, caseNumber } from '../games/index.js';
+import { getProfile, setProfile, getSessions, setSessions, bestScore, clearAll, getPrefs, setPrefs, getSettings, setSettings } from '../storage.js';
+import { makeBackup, mergeBackup, readBackup, backupToText } from '../lib/backup.js';
+import { applyPrefs } from '../lib/prefs.js';
 import { currentSettings } from '../lib/settings.js';
-import { getProfile, setProfile, getSessions, bestScore, clearAll, getPrefs } from '../storage.js';
+import { conditionsOf, currentLevel, levelLabel } from '../lib/presets.js';
+import { summary, round1 } from '../lib/history.js';
 import { dayKey, currentStreak, longestStreak, dayComplete } from '../lib/daily.js';
 import { formatScore } from '../lib/share.js';
 
@@ -60,14 +64,15 @@ function nameSection() {
 function playedAs(s) {
   if (s.mode === 'daily') return 'Daily case';
   if (s.mode === 'challenge') return `Challenge from ${s.rival?.name ?? 'a friend'}`;
-  return 'Practice';
+  const level = { easy: 'Easy', hard: 'Hard', custom: 'Custom' }[s.level];
+  return level ? `Practice · ${level}` : 'Practice';
 }
 
 function dailySection() {
   const sessions = getSessions();
-  const ids = games.map((g) => g.id);
+  const roster = games; // the daily draw reads each game's `since`
   const days = new Set(sessions.filter((s) => s.mode === 'daily').map((s) => s.day));
-  const closed = [...days].filter((d) => dayComplete(sessions, d, ids)).length;
+  const closed = [...days].filter((d) => dayComplete(sessions, d, roster)).length;
   const challenges = sessions.filter((s) => s.mode === 'challenge');
   const won = challenges.filter((s) => s.score > (s.rival?.score ?? Infinity)).length;
   const stat = (label, value) => el('div', {}, el('dt', {}, label), el('dd', {}, el('span', { class: 'num' }, String(value))));
@@ -78,8 +83,8 @@ function dailySection() {
     el(
       'dl',
       { class: 'stats' },
-      stat('Current streak', currentStreak(sessions, ids, dayKey())),
-      stat('Longest streak', longestStreak(sessions, ids)),
+      stat('Current streak', currentStreak(sessions, roster, dayKey())),
+      stat('Longest streak', longestStreak(sessions, roster)),
       stat('Daily cases closed', closed),
       stat('Challenges won', `${won} / ${challenges.length}`)
     )
@@ -92,6 +97,11 @@ function progressSection() {
     const mine = sessions.filter((s) => s.gameId === game.id);
     const last = mine.reduce((max, s) => Math.max(max, s.at ?? 0), 0);
     const best = bestScore(game.id);
+    // Average at the difficulty the game is set to now, like the brief shows.
+    const settings = currentSettings(game);
+    const conditions = conditionsOf(game, { mode: 'practice', settings, level: currentLevel(game, settings) });
+    const record = summary(sessions, game.id, (s) => conditionsOf(game, s) === conditions);
+    const level = levelLabel(conditions.startsWith('custom') ? 'custom' : conditions);
     return el(
       'tr',
       {},
@@ -99,6 +109,7 @@ function progressSection() {
       el('th', { scope: 'row' }, game.name),
       el('td', { class: 'mono' }, String(mine.length)),
       el('td', { class: 'mono' }, formatScore(game, best)),
+      el('td', { class: 'mono' }, record ? formatScore(game, round1(record.average)) : '—', level !== 'Standard' ? el('span', { class: 'muted small-level' }, ` ${level}`) : null),
       el('td', {}, last ? formatDate(last) : '—')
     );
   });
@@ -112,10 +123,11 @@ function progressSection() {
       el(
         'table',
         {},
-        el('thead', {}, el('tr', {}, ['No.', 'Case', 'Sessions', 'Best', 'Last played'].map((h) => el('th', { scope: 'col' }, h)))),
+        el('thead', {}, el('tr', {}, ['No.', 'Case', 'Sessions', 'Best', 'Average', 'Last played'].map((h) => el('th', { scope: 'col' }, h)))),
         el('tbody', {}, rows)
       )
-    )
+    ),
+    el('p', { class: 'muted table-note' }, 'Best is over every run. Average is your last 10 runs at the difficulty each game is set to now, so easier and harder runs never mix.')
   );
 }
 
@@ -155,23 +167,157 @@ function recentSection() {
   return el('section', { class: 'panel' }, el('h2', {}, 'Recent sessions'), body);
 }
 
+// ---- Your data: backup, restore, delete ----------------------------------------
+
+const localState = () => ({
+  profile: getProfile(),
+  sessions: getSessions(),
+  settings: Object.fromEntries(games.map((g) => [g.id, getSettings(g.id)])),
+  prefs: getPrefs(),
+});
+const backupName = () => `mindcase-backup-${new Date().toISOString().slice(0, 10)}.json`;
+const backupJson = () => JSON.stringify(makeBackup(localState()), null, 2);
+
 function dataSection(view) {
+  const status = el('p', { class: 'status', role: 'status' });
+  const say = (text, kind = 'ok') => {
+    status.textContent = text;
+    status.className = `status ${kind}`;
+  };
+  const runs = getSessions().length;
+
+  // Phones: hand the file to the share sheet (AirDrop, Messages, Files…).
+  const file = () => new File([backupJson()], backupName(), { type: 'application/json' });
+  const canSendFile = (() => {
+    try {
+      return Boolean(navigator.canShare?.({ files: [file()] }));
+    } catch {
+      return false;
+    }
+  })();
+
+  async function restore(text) {
+    let backup;
+    try {
+      backup = await readBackup(text);
+    } catch (err) {
+      say(err.message, 'bad');
+      return;
+    }
+    const merged = mergeBackup(localState(), backup);
+    const from = backup.exportedAt ? ` from ${formatDate(Date.parse(backup.exportedAt))}` : '';
+    if (!merged.added && !backup.sessions.length) return say('That backup has no runs in it.', 'bad');
+    if (!merged.added) return say(`All ${backup.sessions.length} runs in that backup${from} are already here.`);
+    const ask = `This backup${from} has ${backup.sessions.length} runs; ${merged.added} of them are new on this device. Add them? Nothing here is deleted.`;
+    if (!confirm(ask)) return;
+    const ok = setSessions(merged.sessions);
+    setProfile(merged.profile);
+    setPrefs(merged.prefs);
+    for (const [id, values] of Object.entries(merged.settings)) if (Object.keys(values).length) setSettings(id, values);
+    applyPrefs();
+    if (!ok) return say('Could not save (browser storage is full or disabled).', 'bad');
+    render(view);
+    const fresh = document.querySelector('#data-status');
+    if (fresh) {
+      fresh.textContent = `Restored: ${merged.added} ${merged.added === 1 ? 'run' : 'runs'} added${merged.already ? `, ${merged.already} already here` : ''}.`;
+      fresh.className = 'status ok';
+      fresh.scrollIntoView({ block: 'center' });
+    }
+  }
+
+  const picker = el('input', {
+    type: 'file',
+    accept: '.json,application/json,text/plain',
+    class: 'sr-only',
+    id: 'backup-file',
+    'aria-label': 'Backup file',
+    tabindex: '-1',
+    onchange: async () => {
+      const f = picker.files?.[0];
+      picker.value = '';
+      if (f) restore(await f.text());
+    },
+  });
+  const pasted = el('textarea', { id: 'backup-text', rows: 3, placeholder: 'MINDCASE1.…', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off' });
+  status.id = 'data-status';
+
   return el(
     'section',
-    { class: 'panel' },
-    el('h2', {}, 'Your data'),
-    el('p', { class: 'muted' }, 'Everything is stored in this browser only.'),
+    { class: 'panel data-panel' },
+    el('h2', {}, 'Backup and other devices'),
+    el(
+      'p',
+      { class: 'muted' },
+      'Everything is stored in this browser only. To carry your record to another phone or computer, make a backup here and restore it there. Restoring adds runs to what is already on that device; it never deletes anything.'
+    ),
+    el('h3', { class: 'data-step mono' }, '1 · On this device'),
     el(
       'div',
       { class: 'actions' },
-      el('button', { class: 'btn', type: 'button', onclick: exportData }, 'Export JSON'),
+      canSendFile
+        ? el(
+            'button',
+            {
+              class: 'btn',
+              type: 'button',
+              onclick: async () => {
+                try {
+                  await navigator.share({ files: [file()], title: 'Mindcase backup' });
+                } catch (err) {
+                  if (err?.name !== 'AbortError') say('Could not open the share sheet. Save the file instead.', 'bad');
+                }
+              },
+            },
+            'Send backup'
+          )
+        : null,
+      el('button', { class: canSendFile ? 'btn btn-ghost' : 'btn', type: 'button', onclick: () => download(backupJson(), backupName()) }, 'Save backup file'),
+      el(
+        'button',
+        {
+          class: 'btn btn-ghost',
+          type: 'button',
+          onclick: async () => {
+            try {
+              const text = await backupToText(makeBackup(localState()));
+              await navigator.clipboard.writeText(text);
+              say(`Copied (${Math.ceil(text.length / 1024)} KB of text). Paste it into a message or note to yourself, then into “Paste backup text” on the other device.`);
+            } catch {
+              say('Could not copy. Save the file instead.', 'bad');
+            }
+          },
+        },
+        'Copy backup as text'
+      )
+    ),
+    el('p', { class: 'muted small' }, runs ? `${runs} ${runs === 1 ? 'run' : 'runs'}, your name, settings and appearance.` : 'Nothing to back up yet.'),
+    el('h3', { class: 'data-step mono' }, '2 · On the other device'),
+    el(
+      'div',
+      { class: 'actions' },
+      picker,
+      el('button', { class: 'btn', type: 'button', onclick: () => picker.click() }, 'Restore from file')
+    ),
+    el(
+      'details',
+      { class: 'paste-backup' },
+      el('summary', {}, 'Paste backup text'),
+      el('label', { for: 'backup-text', class: 'sr-only' }, 'Backup text'),
+      pasted,
+      el('button', { class: 'btn btn-ghost', type: 'button', onclick: () => (pasted.value.trim() ? restore(pasted.value) : say('Paste the backup text first.', 'bad')) }, 'Restore')
+    ),
+    status,
+    el('h3', { class: 'data-step mono' }, 'Start over'),
+    el(
+      'div',
+      { class: 'actions' },
       el(
         'button',
         {
           class: 'btn btn-danger',
           type: 'button',
           onclick: () => {
-            if (!confirm('Delete your name, all sessions and all settings? This cannot be undone.')) return;
+            if (!confirm('Delete your name, all sessions and all settings on this device? This cannot be undone. Make a backup first if you might want them back.')) return;
             clearAll();
             render(view);
           },
@@ -182,19 +328,9 @@ function dataSection(view) {
   );
 }
 
-function exportData() {
-  const data = {
-    app: 'mindcase',
-    version: 1,
-    exportedAt: new Date().toISOString(),
-    profile: getProfile(),
-    sessions: getSessions(),
-    settings: Object.fromEntries(games.map((g) => [g.id, currentSettings(g)])),
-    prefs: getPrefs(),
-  };
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = el('a', { href: url, download: `mindcase-export-${new Date().toISOString().slice(0, 10)}.json` });
+function download(text, name) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = el('a', { href: url, download: name });
   document.body.append(a);
   a.click();
   a.remove();

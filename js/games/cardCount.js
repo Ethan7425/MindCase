@@ -84,6 +84,11 @@ export default {
   ],
   scoreUnit: 'cards',
   topScore: 40, // fills the share bar; a long, clean count
+  // Easy and Hard, as changes to the defaults (Standard). See lib/presets.js.
+  presets: {
+    easy: { startCards: 4, msPerCard: 1400, maxFailures: 3 },
+    hard: { stepCards: 3, msPerCard: 650, showLegend: false },
+  },
   settings: [
     {
       key: 'system',
@@ -126,7 +131,8 @@ export default {
 
     const gone = () => !host.isConnected;
     let passes = 0;
-    const done = () => ({ score: bestCards, metrics: { hands: stairs.trials, misses: stairs.misses, passes, system } });
+    const review = [];
+    const done = () => ({ score: bestCards, metrics: { hands: stairs.trials, misses: stairs.misses, passes, system }, review });
 
     while (!stairs.done) {
       const n = cardsAtLevel(stairs.length, start, step);
@@ -160,6 +166,7 @@ export default {
       stairs.record(correct);
       if (correct) bestCards = Math.max(bestCards, n);
       if (given === null) passes++;
+      if (!correct) review.push(handReview(cards, system, given, expected));
 
       answer.hide();
       if (correct) hud.say('Correct', `The count was ${signed(expected, system)}.`, 'ok');
@@ -172,6 +179,24 @@ export default {
     return done();
   },
 };
+
+// A missed hand for the review: every card with the running count after it,
+// so you can see where your count drifted.
+export function handReview(cards, system, given, expected) {
+  const value = (SYSTEMS[system] ?? SYSTEMS.hilo).value;
+  let running = 0;
+  return {
+    kind: 'cards',
+    label: `${cards.length} cards`,
+    cards: cards.map((card) => {
+      running += value(card.rank);
+      return { label: `${card.rank}${card.suit.symbol}`, red: card.suit.red, running: signed(running, system) };
+    }),
+    yours: given === null ? 'Don’t know' : signed(given, system),
+    answer: signed(expected, system),
+    mono: true,
+  };
+}
 
 // Hi-Lo counts read better with an explicit sign.
 function signed(n, system) {

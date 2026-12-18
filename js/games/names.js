@@ -15,6 +15,7 @@ import { createHud, previewFrame, waitForNext } from '../lib/hud.js';
 import { askQuestion } from '../lib/quiz.js';
 import { sfx } from '../lib/sound.js';
 import { PHOTOS, likeness } from '../lib/photos.js';
+import { createSmallTalk } from './smalltalk.js';
 
 // ---------------------------------------------------------------------------
 // Data
@@ -135,42 +136,8 @@ export const JOBS = [
   'Air traffic controller', 'Bookbinder', 'Mapmaker', 'Forensic accountant', 'Stunt double',
 ];
 
-// One thing each guest tells you: what they say, and how the question
-// later puts it ("Who told you they ___?").
-export const DETAILS = [
-  ['I’ve just got back from Lisbon.', 'had just got back from Lisbon'],
-  ['I grew up on a houseboat.', 'grew up on a houseboat'],
-  ['I’m allergic to cats, so I’m staying away from the sofa.', 'were allergic to cats'],
-  ['I’m training for my first marathon.', 'were training for a marathon'],
-  ['My dog is called Biscuit.', 'had a dog called Biscuit'],
-  ['I’d never seen snow until last winter.', 'had never seen snow until last winter'],
-  ['I collect old maps.', 'collected old maps'],
-  ['I’m learning Japanese.', 'were learning Japanese'],
-  ['I met the host at a chess club.', 'met the host at a chess club'],
-  ['I cycled here.', 'had cycled there'],
-  ['I have twins, they’re four.', 'had four-year-old twins'],
-  ['I speak five languages, badly.', 'spoke five languages'],
-  ['I was on a quiz show once and lost on the first question.', 'had been on a quiz show'],
-  ['I’m moving to Oslo next month.', 'were moving to Oslo'],
-  ['I broke my leg skiing in March.', 'had broken a leg skiing'],
-  ['I bake all my own bread.', 'baked their own bread'],
-  ['I have a tortoise called Pythagoras.', 'had a tortoise called Pythagoras'],
-  ['I climbed Kilimanjaro last year.', 'had climbed Kilimanjaro'],
-  ['I play the cello in an amateur orchestra.', 'played the cello'],
-  ['I grew up next to an airport.', 'grew up next to an airport'],
-  ['I’m halfway through writing a novel.', 'were writing a novel'],
-  ['I was a child actor in a soap opera.', 'had been a child actor'],
-  ['I drove here from Brussels.', 'had driven there from Brussels'],
-  ['It’s my birthday tomorrow.', 'had a birthday the next day'],
-  ['I restore old motorbikes.', 'restored old motorbikes'],
-  ['I’m scared of heights, so not the balcony.', 'were scared of heights'],
-  ['I swim in the sea every morning, even in winter.', 'swam in the sea every morning'],
-  ['I have an identical twin. Don’t be confused if you see me twice.', 'had an identical twin'],
-  ['I keep chickens in the garden.', 'kept chickens'],
-  ['I’ve run the same café for twenty years.', 'had run a café for twenty years'],
-  ['I lived in Buenos Aires for ten years.', 'had lived in Buenos Aires'],
-  ['I only came for the cheese board.', 'only came for the cheese board'],
-];
+// What each guest tells you comes from smalltalk.js: lines built from
+// formulas, so an evening never repeats one.
 
 export const EVENTS = [
   'A gallery opening',
@@ -210,29 +177,57 @@ function lookAlike(target, pool) {
 }
 
 /**
+ * One game's worth of memory, so nothing repeats from party to party: faces,
+ * first names, surnames, jobs, the kind of party and what guests say.
+ * (Meeting "Peter" twice, as two different people, would be a different
+ * and much nastier test.) When a long game runs a list dry, the least
+ * recently used entries come back rather than the game failing.
+ */
+export function createEvening() {
+  return { faces: new Set(), firsts: new Set(), lasts: new Set(), jobs: new Set(), events: new Set(), talk: createSmallTalk() };
+}
+
+/** The list shuffled, entries not yet used this evening first. */
+function freshFirst(list, used, key = (x) => x) {
+  return [...shuffle(list.filter((x) => !used.has(key(x)))), ...shuffle(list.filter((x) => used.has(key(x))))];
+}
+
+/**
  * A party: `count` guests, each a different face, name, job and detail, and
  * `strangers` look-alikes of guests who were never introduced.
- * Returns { event, guests, strangers, unused } (unused: a Set of photos left).
+ * Returns { event, guests, strangers, unused, evening } (unused: a Set of
+ * photos left for look-alikes).
  */
-export function makeParty(count, strangerCount = 1, photos = PHOTOS) {
-  const pool = shuffle(photos);
+export function makeParty(count, strangerCount = 1, photos = PHOTOS, evening = createEvening()) {
+  const pool = freshFirst(photos, evening.faces, (p) => p.id);
   const n = Math.max(1, Math.min(count, FIRST_NAMES.f.length, pool.length - strangerCount - 4));
   const faces = pool.slice(0, n);
-  const unused = new Set(pool.slice(n));
-  const firsts = { f: shuffle(FIRST_NAMES.f), m: shuffle(FIRST_NAMES.m) };
-  const lasts = shuffle(SURNAMES);
-  const jobs = shuffle(JOBS);
-  const details = shuffle(DETAILS);
+  // Look-alikes come from faces not yet seen this evening, if enough remain.
+  const fresh = pool.slice(n).filter((p) => !evening.faces.has(p.id));
+  const unused = new Set(fresh.length >= 12 + strangerCount ? fresh : pool.slice(n));
+  const firsts = { f: freshFirst(FIRST_NAMES.f, evening.firsts, (x) => x[0]), m: freshFirst(FIRST_NAMES.m, evening.firsts, (x) => x[0]) };
+  const lasts = freshFirst(SURNAMES, evening.lasts, (x) => x[0]);
+  const jobs = freshFirst(JOBS, evening.jobs);
+  const lines = evening.talk.party(n);
   const guests = faces.map((photo, i) => {
-    const [first, meaning] = firsts[photo.gender].pop();
+    const [first, meaning] = firsts[photo.gender].shift();
     const [last, lastMeaning] = lasts[i];
-    const [says, told] = details[i];
+    const { says, told } = lines[i];
     return { photo, first, meaning, last, lastMeaning, job: jobs[i], says, told, greeting: pick(GREETINGS) };
   });
   const strangers = shuffle(guests)
     .slice(0, Math.min(strangerCount, guests.length))
     .map((like) => ({ photo: lookAlike(like.photo, unused), like }));
-  return { event: pick(EVENTS), guests, strangers, unused };
+  const event = freshFirst(EVENTS, evening.events)[0];
+  evening.events.add(event);
+  for (const g of guests) {
+    evening.faces.add(g.photo.id);
+    evening.firsts.add(g.first);
+    evening.lasts.add(g.last);
+    evening.jobs.add(g.job);
+  }
+  for (const st of strangers) evening.faces.add(st.photo.id);
+  return { event, guests, strangers, unused, evening };
 }
 
 /** Names that could belong to a face of this gender: guests first, then made-up ones. */
@@ -259,7 +254,11 @@ function nameOptions(party, gender, answer, choices, full, trap = null) {
 function faceOptions(party, guest, choices) {
   const fellow = shuffle(party.guests.filter((g) => g !== guest && g.photo.gender === guest.photo.gender)).slice(0, 1);
   const out = [guest.photo, ...fellow.map((g) => g.photo)];
-  while (out.length < choices && party.unused.size) out.push(lookAlike(guest.photo, party.unused));
+  while (out.length < choices && party.unused.size) {
+    const face = lookAlike(guest.photo, party.unused);
+    party.evening?.faces.add(face.id); // seen now: it must not turn up as a guest later
+    out.push(face);
+  }
   return shuffle(out).map((p) => p.id);
 }
 
@@ -390,6 +389,7 @@ export function reviewNotes(tally) {
 export default {
   id: 'names',
   tag: 'NF', // two letters in challenge codes; never change it
+  since: '2026-12-18', // first day in the daily draw (earlier cases stay as they were)
   name: 'Names & Faces',
   category: 'Faces',
   description: 'A party. Guests introduce themselves; later, put the right name and job to each face.',
@@ -405,6 +405,11 @@ export default {
     'Some faces never came over: they only look like a guest. Answer We haven’t met for those.',
   ],
   scoreUnit: '%',
+  // Easy and Hard, as changes to the defaults (Standard). See lib/presets.js.
+  presets: {
+    easy: { guests: 3, introMs: 10000, questions: 6, strangers: 0, choices: 3 },
+    hard: { guests: 6, introMs: 5000, questions: 12, strangers: 2, choices: 5, names: 'full', meanings: false },
+  },
   settings: [
     { key: 'rounds', label: 'Parties', type: 'number', default: 2, min: 1, max: 6, step: 1 },
     { key: 'guests', label: 'Guests per party', type: 'number', default: 4, min: 2, max: 8, step: 1 },
@@ -452,7 +457,10 @@ export default {
     const tally = emptyTally();
     let asked = 0;
     let correct = 0;
+    const mistakes = [];
+    const evening = createEvening();
     const result = () => ({
+      review: mistakes,
       score: asked ? Math.round((correct / asked) * 100) : 0,
       metrics: {
         questions: asked,
@@ -464,7 +472,7 @@ export default {
     });
 
     for (let round = 1; round <= settings.rounds; round++) {
-      const party = makeParty(settings.guests, settings.strangers);
+      const party = makeParty(settings.guests, settings.strangers, PHOTOS, evening);
       const questions = makeQuestions(party, { questions: settings.questions, choices: settings.choices, full });
       const missed = new Set();
       hud.round(round, settings.rounds, 'Party');
@@ -485,7 +493,7 @@ export default {
         mount(board, card);
         sfx('paper');
         hud.timer(settings.introMs);
-        nextGuest.textContent = i < party.guests.length - 1 ? 'Next guest' : 'Done';
+        nextGuest.textContent = i < party.guests.length - 1 ? 'Next guest' : 'That’s everyone';
         await untilReadyOr(nextGuest, settings.introMs);
         hud.timer(0);
         if (gone()) return result();
@@ -505,7 +513,9 @@ export default {
         const figure = q.photo ? el('figure', { class: 'later-figure' }, laterFace(q.photo)) : null;
         if (q.photo) await loaded([figure.querySelector('img')]);
         if (gone()) return result();
-        const right = await askQuestion(board, { ...q, figure, layout: faceAnswers ? 'face-options' : 'name-options' }, render);
+        const shown = { ...q, figure, layout: faceAnswers ? 'face-options' : 'name-options' };
+        const right = await askQuestion(board, shown, render);
+        if (!right) mistakes.push(mistakeItem(q, shown.chosen, full, round));
         asked++;
         tally[q.cat].asked++;
         if (right) {
@@ -540,6 +550,32 @@ export default {
 // ---------------------------------------------------------------------------
 // Drawing
 // ---------------------------------------------------------------------------
+
+/** A wrong answer, for the mistake review on the result page. */
+function mistakeItem(q, chosen, full, round) {
+  const label = `Party ${round}`;
+  const nameOf = (g) => displayName(g, full);
+  if (q.kind === 'face' || q.kind === 'detail') {
+    return {
+      kind: 'faces',
+      label,
+      prompt: q.prompt,
+      faces: [
+        { src: PHOTO_BY_ID.get(chosen)?.src, caption: 'Your pick', tone: 'bad' },
+        { src: q.guest.photo.src, caption: nameOf(q.guest), tone: 'ok' },
+      ],
+    };
+  }
+  const face = q.kind === 'stranger' ? q.photo : q.guest.photo;
+  return {
+    kind: 'faces',
+    label,
+    prompt: q.kind === 'job' ? 'What does this person do?' : 'Who’s this?',
+    faces: [{ src: face.src, caption: q.kind === 'job' ? nameOf(q.guest) : q.kind === 'stranger' ? 'Never introduced' : null }],
+    yours: chosen,
+    answer: q.answer,
+  };
+}
 
 function feedback(q, right, full) {
   if (q.kind === 'stranger') {
@@ -627,6 +663,7 @@ function guestList(party, missed, full) {
         photoEl(g.photo, displayName(g, full)),
         el('p', { class: 'guest-name' }, displayName(g, full)),
         el('p', { class: 'guest-job' }, g.job),
+        el('p', { class: 'guest-said' }, `“${g.says}”`),
         missed.has(g) ? el('span', { class: 'verdict-tag' }, 'Missed') : null
       )
     )

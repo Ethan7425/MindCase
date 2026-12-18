@@ -1,9 +1,14 @@
 /* Mindcase: a detective's office. Manila files, thin high-contrast serif
    titles, typewritten labels, honey-gold accents and one red calling card.
-   Every colour and font is a variable. "Night office" is the default;
-   [data-theme='day'] (set from Settings › Appearance) swaps in daylight. */
+   Every colour and font is a variable. "Night office" is the default; the
+   other themes (Settings › Appearance) only swap the room's colours: the
+   manila files, felt, cards and game boards stay what they are.
+   The theme blocks use [data-theme] rather than :root[data-theme], so the
+   small theme samples on the Settings page can wear their own theme. */
 
-:root {
+:root,
+[data-theme='night'] {
+  color-scheme: dark;
   /* Surfaces */
   --bg: #0f0d0b;
   --bg-lamp: rgb(201 150 74 / 0.09); /* warm pool of light behind the header */
@@ -65,7 +70,8 @@
 
 /* Daylight: the same office with the blinds open. Manila, felt and the
    game boards keep their colours; the room around them turns to paper. */
-:root[data-theme='day'] {
+[data-theme='day'] {
+  color-scheme: light;
   --bg: #ebe5d8;
   --bg-lamp: rgb(255 255 255 / 0.55);
   --panel: #f6f2e8;
@@ -83,8 +89,94 @@
   --field: #fffdf8;
   --folder-shadow: 0 14px 24px -14px rgb(60 40 10 / 0.45);
 }
-:root[data-theme='day'] .btn:hover {
+[data-theme='day'] .btn:hover,
+[data-theme='notes'] .btn:hover {
   color: var(--accent-ink);
+}
+
+/* Forensic lab: cold light on steel, a teal instrument glow. */
+[data-theme='lab'] {
+  color-scheme: dark;
+  --bg: #0b1014;
+  --bg-lamp: rgb(95 183 196 / 0.08);
+  --panel: #121a20;
+  --panel-raised: #172129;
+  --rule: #26343e;
+  --rule-strong: #3d5160;
+  --ink: #e2eaee;
+  --muted: #8b9ca7;
+  --accent: #5fb7c4;
+  --accent-ink: #061418;
+  --focus: #93d8e2;
+  --ok: #6fc08f;
+  --bad: #e2685d;
+  --tile: #1b2630;
+  --field: #090d11;
+  --folder-shadow: 0 18px 30px -12px rgb(0 0 0 / 0.75);
+}
+
+/* Card room: green baize walls and brass fittings, after hours. */
+[data-theme='ledger'] {
+  color-scheme: dark;
+  --bg: #0a120e;
+  --bg-lamp: rgb(212 175 90 / 0.09);
+  --panel: #111b16;
+  --panel-raised: #15221b;
+  --rule: #24372c;
+  --rule-strong: #3c5a46;
+  --ink: #ece6d3;
+  --muted: #95a190;
+  --accent: #d4af5a;
+  --accent-ink: #14110a;
+  --focus: #e9cf88;
+  --ok: #8dc58b;
+  --bad: #e36b5d;
+  --tile: #1a2a21;
+  --field: #070e0a;
+  --folder-shadow: 0 18px 30px -12px rgb(0 0 0 / 0.75);
+}
+
+/* Carbon copy: black, white and one red mark. The highest contrast of the
+   set, for bright rooms, tired eyes or small screens. */
+[data-theme='carbon'] {
+  color-scheme: dark;
+  --bg: #000;
+  --bg-lamp: rgb(255 255 255 / 0.04);
+  --panel: #0c0c0c;
+  --panel-raised: #141414;
+  --rule: #3a3a3a;
+  --rule-strong: #777;
+  --ink: #fff;
+  --muted: #c2c2c2;
+  --accent: #ff5c4a;
+  --accent-ink: #000;
+  --focus: #ffd166;
+  --ok: #62d98d;
+  --bad: #ff7a70;
+  --tile: #1c1c1c;
+  --field: #000;
+  --folder-shadow: 0 18px 30px -12px rgb(255 255 255 / 0.06);
+}
+
+/* Case notes: a fresh legal pad and a blue ballpoint. */
+[data-theme='notes'] {
+  color-scheme: light;
+  --bg: #eef0ee;
+  --bg-lamp: rgb(255 255 255 / 0.7);
+  --panel: #fafbf8;
+  --panel-raised: #ffffff;
+  --rule: #d3d9dc;
+  --rule-strong: #a6b1b8;
+  --ink: #132033;
+  --muted: #566577;
+  --accent: #2552a8;
+  --accent-ink: #ffffff;
+  --focus: #3b6fd6;
+  --ok: #2c7a3d;
+  --bad: #b2332b;
+  --tile: #dde3e7;
+  --field: #ffffff;
+  --folder-shadow: 0 14px 24px -14px rgb(20 40 70 / 0.35);
 }
 
 /* ---------------------------------------------------------------- base --- */
@@ -592,23 +684,6 @@ main:focus {
 }
 .brief-foot .actions {
   margin: 0;
-}
-.best-line {
-  display: flex;
-  align-items: baseline;
-  gap: 0.6rem;
-  margin: 0;
-}
-.best-line .label {
-  font-family: var(--font-type);
-  font-size: 0.72rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.best-line .num {
-  font-family: var(--font-display);
-  font-size: 1.4rem;
 }
 
 .result {
@@ -1834,6 +1909,166 @@ input[type='checkbox'] {
   font-size: 0.95rem;
   font-style: italic;
 }
+
+/* Theme picker: a sample of each theme, wearing that theme's colours. */
+.field.field-swatches {
+  display: block;
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.field-swatches legend {
+  margin-bottom: 0.5rem;
+  padding: 0;
+  font-size: 0.95rem;
+}
+.theme-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  gap: 0.75rem;
+}
+.field-swatches .theme-card {
+  grid-area: auto; /* not the '.field label' slot: each card is a label */
+  position: relative; /* holds its visually hidden radio */
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.45rem 0.45rem 0.6rem;
+  cursor: pointer;
+  background: var(--panel-raised);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+.field-swatches .theme-card input {
+  width: 1px; /* stays visually hidden: '.field input' would stretch it */
+}
+.theme-card:hover {
+  border-color: var(--rule-strong);
+}
+.theme-card:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.theme-card:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.theme-name {
+  margin-top: 0.35rem;
+  font-size: 0.95rem;
+  line-height: 1.25;
+}
+.theme-card:has(input:checked) .theme-name::after {
+  content: ' ✓';
+  color: var(--accent);
+}
+.theme-note {
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--muted);
+}
+/* The sample: a top bar, a manila file and a panel with a button. */
+.theme-sample {
+  position: relative;
+  display: block;
+  height: 74px;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 0%, var(--bg-lamp), transparent 70%), var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+}
+.ts-top {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.ts-brand,
+.ts-nav {
+  position: absolute;
+  top: 5px;
+  height: 4px;
+  border-radius: 2px;
+}
+.ts-brand {
+  left: 7px;
+  width: 26px;
+  background: var(--ink);
+}
+.ts-nav {
+  right: 7px;
+  width: 34px;
+  background: var(--muted);
+  opacity: 0.7;
+}
+.ts-folder {
+  position: absolute;
+  top: 22px;
+  left: 8px;
+  width: 34%;
+  height: 40px;
+  background: var(--paper);
+  border-radius: 2px;
+  box-shadow: 0 4px 8px -4px rgb(0 0 0 / 0.5);
+  transform: rotate(-3deg);
+}
+.ts-folder::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: 4px;
+  width: 45%;
+  height: 6px;
+  background: var(--paper);
+  border-radius: 2px 2px 0 0;
+}
+.ts-panel {
+  position: absolute;
+  top: 22px;
+  right: 8px;
+  left: 46%;
+  height: 42px;
+  padding: 6px;
+  background: var(--panel-raised);
+  border: 1px solid var(--rule-strong);
+  border-radius: 3px;
+}
+.ts-line {
+  display: block;
+  height: 3px;
+  margin-bottom: 4px;
+  background: var(--ink);
+  border-radius: 2px;
+  opacity: 0.85;
+}
+.ts-line.short {
+  width: 60%;
+  background: var(--muted);
+}
+.ts-btn {
+  display: block;
+  width: 55%;
+  height: 8px;
+  margin-top: 6px;
+  background: var(--accent);
+  border-radius: 1px;
+}
+/* Match this device: night and day, cut on the diagonal. */
+.theme-split {
+  position: relative;
+  display: block;
+  height: 74px;
+}
+.theme-split .theme-sample {
+  position: absolute;
+  inset: 0;
+}
+.theme-split .theme-sample + .theme-sample {
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
 .inline-form {
   display: flex;
   flex-wrap: wrap;
@@ -2092,6 +2327,11 @@ tbody th {
   text-transform: uppercase;
   color: var(--muted);
 }
+.stats > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between; /* numbers line up even when a label wraps */
+}
 .stats dd {
   margin: 0.2rem 0 0;
 }
@@ -2304,6 +2544,15 @@ tbody th {
   .settings-index {
     position: static;
     overflow-x: auto;
+    scrollbar-width: none;
+    /* The strip scrolls sideways: fade the right edge so it shows there's more. */
+    mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+  }
+  .settings-index::-webkit-scrollbar {
+    display: none;
+  }
+  .settings-index ol {
+    padding-right: 2rem; /* the last link can scroll clear of the fade */
   }
   .settings-index ol {
     display: flex;
@@ -2568,7 +2817,7 @@ tbody th {
   color: var(--ink);
 }
 .cd-label {
-  font-size: 0.68em;
+  font-size: max(0.68em, 10px);
   color: var(--muted);
 }
 .stats .countdown {
@@ -3122,6 +3371,13 @@ tbody th {
   font-size: 0.85rem;
   color: var(--muted);
 }
+.guest-said {
+  margin: 0.35rem 0 0;
+  font-size: 0.78rem;
+  font-style: italic;
+  line-height: 1.35;
+  color: var(--muted);
+}
 
 /* The evening in review. */
 .names-review {
@@ -3213,6 +3469,363 @@ tbody th {
 .preview .intro-quote {
   padding: 0.35rem 0.5rem;
   font-size: 0.66rem;
+}
+
+/* ---------------------------------------------------------- Mistake review --- */
+
+.review h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.review-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.7rem;
+  height: 1.7rem;
+  padding: 0 0.4rem;
+  font-size: 0.8rem;
+  color: var(--accent-ink);
+  background: var(--bad);
+  border-radius: 999px;
+}
+.review-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.review-item {
+  padding: 0.75rem 0.9rem;
+  background: var(--panel-raised);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--bad);
+  border-radius: 6px;
+}
+.review-tag {
+  margin: 0 0 0.25rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.review-prompt {
+  margin: 0 0 0.4rem;
+  font-size: 1.02rem;
+}
+.review-line {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+  margin: 0.15rem 0 0;
+}
+.review-key {
+  flex: none;
+  width: 4.2rem;
+  font-family: var(--font-type);
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.review-line.bad .review-value {
+  color: var(--bad);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.review-line.ok .review-value {
+  color: var(--ok);
+}
+.review-digits {
+  letter-spacing: 0.12em;
+}
+.review-digits .diff {
+  padding: 0 0.05em;
+  color: var(--accent-ink);
+  background: var(--ok);
+  border-radius: 2px;
+}
+.review-note-line {
+  margin: 0.4rem 0 0;
+  font-size: 0.88rem;
+  font-style: italic;
+  color: var(--muted);
+}
+/* Card Count: the hand, with the running count under each card. */
+.review-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0.2rem 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+.review-cards li {
+  display: grid;
+  justify-items: center;
+  gap: 0.1rem;
+}
+.review-card {
+  min-width: 2.2rem;
+  padding: 0.15rem 0.3rem;
+  font-family: var(--font-type);
+  font-size: 0.85rem;
+  text-align: center;
+  color: var(--card-black);
+  background: var(--card-face);
+  border-radius: 3px;
+}
+.review-card.red {
+  color: var(--card-red);
+}
+.review-run {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+/* Grid Sequence: a small copy of the grid with the right order. */
+.review-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--n), 1fr);
+  gap: 3px;
+  width: min(100%, calc(var(--n) * 2.6rem));
+  margin: 0.25rem 0;
+}
+.review-grid span {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  font-family: var(--font-type);
+  font-size: 0.62rem;
+  line-height: 1.1;
+  text-align: center;
+  background: var(--tile);
+  border-radius: 3px;
+}
+.review-grid .on {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+.review-grid .wrong {
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+.review-grid .wrong:not(.on) {
+  background: color-mix(in srgb, var(--bad) 35%, var(--tile));
+}
+/* Faces (Lineup, Names & Faces). */
+.review-faces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0.25rem 0 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+.review-faces li {
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  width: 84px;
+  font-size: 0.78rem;
+  text-align: center;
+  color: var(--muted);
+}
+.review-faces img {
+  width: 84px;
+  height: 84px;
+  object-fit: cover;
+  border: 2px solid transparent;
+  border-radius: 6px;
+}
+.review-faces .ok img {
+  border-color: var(--ok);
+}
+.review-faces .bad img {
+  border-color: var(--bad);
+}
+
+/* ------------------------------------------------------- Difficulty switch --- */
+
+.level-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.9rem;
+  margin: 0 0 1.1rem;
+}
+.level-label {
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.level-buttons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  overflow: hidden;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+}
+.level-btn {
+  padding: 0.45rem 1rem;
+  font-family: var(--font-type);
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.level-btn + .level-btn {
+  border-left: 1px solid var(--rule-strong);
+}
+.level-btn:hover:not([aria-pressed='true']):not(.custom) {
+  color: var(--ink);
+}
+.level-btn[aria-pressed='true'] {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+.level-btn.custom {
+  color: var(--ink);
+  font-style: italic;
+  cursor: default;
+  background: var(--panel-raised);
+}
+.brief .level-switch {
+  margin-top: 0.5rem;
+}
+
+/* ------------------------------------------------------------ Backup --- */
+
+.data-panel .data-step {
+  margin: 1.4rem 0 0.6rem;
+  padding: 0;
+  font-size: 0.72rem;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+  border: 0;
+}
+.data-panel .small {
+  margin: 0.6rem 0 0;
+  font-size: 0.88rem;
+}
+.paste-backup {
+  margin-top: 0.75rem;
+}
+.paste-backup summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.paste-backup textarea {
+  display: block;
+  width: 100%;
+  margin: 0.6rem 0;
+  padding: 0.6rem 0.7rem;
+  font-family: var(--font-type);
+  font-size: 16px; /* 16px or more: phones don't zoom into the field */
+  color: var(--ink);
+  background: var(--field);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  resize: vertical;
+}
+.data-panel .status {
+  margin-top: 0.75rem;
+}
+
+/* ------------------------------------------------ Your record, typical adult --- */
+
+/* The brief: average, best and last run at the difficulty you're about to play. */
+.record-strip {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+.record-strip .label {
+  margin: 0 0 0.4rem;
+  font-family: var(--font-type);
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.record-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); /* 4 across, 2 × 2 on phones */
+  gap: 0.6rem 1rem;
+  margin: 0;
+}
+.record-stats dt {
+  font-family: var(--font-type);
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.record-stats dd {
+  margin: 0;
+}
+.record-stats .num {
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  line-height: 1.2;
+}
+.record-stats .note {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.record-stats .note.up {
+  color: var(--ok);
+}
+.record-stats .note.down {
+  color: var(--bad);
+}
+.record-stats .ref {
+  padding-left: 0.8rem;
+  border-left: 2px solid color-mix(in srgb, var(--ok) 55%, transparent);
+}
+.record-empty {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* Published adult range, under the result's record. */
+.reference {
+  margin-top: 0.8rem;
+  padding-top: 0.7rem;
+  border-top: 1px dashed var(--rule);
+}
+.reference-text {
+  margin: 0;
+}
+.reference-tag {
+  margin-right: 0.3rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ok);
+}
+.reference-source {
+  margin: 0.25rem 0 0;
+  font-size: 0.8rem;
+  font-style: italic;
+  color: var(--muted);
+}
+.trend-ref {
+  fill: color-mix(in srgb, var(--ok) 16%, transparent);
+}
+.table-note {
+  margin: 0.6rem 0 0;
+  font-size: 0.85rem;
+}
+.small-level {
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  font-style: italic;
 }
 
 @media (prefers-reduced-motion: reduce) {

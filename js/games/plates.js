@@ -145,6 +145,11 @@ export default {
     'Answer the questions. A wrong plate is often only one character off.',
   ],
   scoreUnit: '%',
+  // Easy and Hard, as changes to the defaults (Standard). See lib/presets.js.
+  presets: {
+    easy: { cars: 3, passMs: 3600, choices: 3 },
+    hard: { cars: 6, passMs: 2000, questions: 5, choices: 5, style: 'euro' },
+  },
   settings: [
     { key: 'rounds', label: 'Stakeouts', type: 'number', default: 3, min: 1, max: 10, step: 1 },
     { key: 'cars', label: 'Cars per stakeout', type: 'number', default: 4, min: 1, max: 8, step: 1 },
@@ -176,7 +181,8 @@ export default {
     const gone = () => !host.isConnected;
     let asked = 0;
     let correct = 0;
-    const done = () => ({ score: asked ? Math.round((correct / asked) * 100) : 0, metrics: { questions: asked, correct } });
+    const review = [];
+    const done = () => ({ score: asked ? Math.round((correct / asked) * 100) : 0, metrics: { questions: asked, correct }, review });
 
     for (let round = 1; round <= settings.rounds; round++) {
       const cars = makeCars(settings.cars, style);
@@ -203,6 +209,7 @@ export default {
         const right = await askQuestion(board, q, (option) => (q.kind === 'whichCar' ? carLabel(option) : plateChip(option, style)));
         asked++;
         if (right) correct++;
+        else review.push({ label: `Stakeout ${round}`, prompt: q.prompt, yours: q.chosen, answer: q.answer, mono: q.kind !== 'whichCar' });
         if (right) hud.say('Correct', '', 'ok');
         else hud.say('Wrong', `It was ${q.answer}.`, 'bad');
         if (gone()) return done();

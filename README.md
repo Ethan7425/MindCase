@@ -22,7 +22,7 @@ Seven short training games for memory, attention and observation, dressed as cas
 - **Practice.** All seven files, any time, with your own settings.
 - **Your record.** Every result is set against your own past runs of that file: its rank, your recent average (and how far above or below it you are), your best, and a trend line of the last twelve runs.
 - **Sound.** Synthesised in the browser as you play (no audio files): typewriter keys, cards on felt, a camera shutter, paper sliding, cars passing left to right, a rubber stamp, a desk bell for a record. On, Quiet or Off in Settings, and a Sound button during games.
-- **How to play**, **Record** (streaks, challenge wins, progress, history, export) and **Settings** (Appearance: Night office or Daylight, plus one section per game).
+- **How to play**, **Record** (streaks, challenge wins, progress, history, backup to another device) and **Settings** (Appearance: six themes, Night office, Daylight, Forensic lab, Card room, Carbon copy and Case notes, or Match this device; plus one section per game).
 
 ## Running it
 
@@ -78,7 +78,9 @@ js/lib/random.js        the single (seedable) source of randomness; useSeed(), h
 js/lib/daily.js         which files are in a day's case, seeds, streaks, dates (pure)
 js/lib/share.js         points, share text, challenge codes like CC-1KQM-2XD-18-Sam (pure)
 js/lib/shareSheet.js    draws the share picture (canvas) and builds the Share panel
-js/lib/prefs.js         app-wide preferences (theme, sound); keeps the phone's theme-color in step
+js/lib/prefs.js         app-wide preferences (theme, sound) and the THEMES list; keeps the phone's theme-color in step.
+                        A new theme = a [data-theme='x'] colour block in style.css + an entry in THEMES +
+                        its name in the early theme script in index.html (a test checks all three)
 js/lib/settings.js      currentSettings(game), defaultSettings(game), validation/clamping
 js/lib/staircase.js     createStaircase(): adaptive length tracker
 js/lib/marks.js         scoreMarks(), meanScore(): scoring for "mark what applies" rounds
@@ -88,6 +90,9 @@ js/lib/history.js       standing(): how a score compares with your past runs (pu
 js/lib/sound.js         synthesised sound effects (Web Audio), sfx(name), click sounds
 js/lib/countdown.js     the ticking clock to the next daily case
 js/lib/pwa.js           registers sw.js, the update note, the Install panel on Settings
+js/lib/review.js        "What you missed" under every result: draws the review items games return
+js/lib/presets.js       Easy / Standard / Hard: preset settings, which one is active, the Difficulty switch
+js/lib/backup.js        backups: make, check, merge (never deletes), and the MINDCASE1. text form (pure)
 js/lib/qr.js            QR code encoder (pure) for challenge links on screen and in the share picture
 js/lib/photos.js        the photo catalogue for Lineup and Names & Faces (tags per face) and look-alike lineup picking (pure)
 js/lib/smiley.js        the painted red smiley
@@ -99,13 +104,15 @@ js/games/cardCount.js   pure card/count logic (exported) + the game
 js/games/witness.js     pure account generation in 5 formats + questions (exported) + the game
 js/games/lineup.js
 js/games/plates.js      pure plate/car/question generation (exported) + the game
-js/games/names.js       name/job/detail lists, party and question generation, review notes (exported) + the game
+js/games/names.js       name/job lists, the evening (no repeats across parties), party and question generation,
+                        review notes (exported) + the game
+js/games/smalltalk.js   what guests say: formulas × lists of places, pets, hobbies… (~1,600 lines), no repeats per game
 js/pages/home.js        today's case, challenge-code box, all case files
 js/pages/daily.js       today's report: points, streak, share
 js/pages/play.js        brief → game → result for practice, daily and challenge runs; session saving
 js/pages/howto.js       how to play
 js/pages/settings.js    settings forms generated from each game's schema
-js/pages/profile.js     Record: name, streaks, progress, recent sessions, export, delete
+js/pages/profile.js     Record: name, streaks, progress, recent sessions, backup/restore, delete
 tests/*.test.mjs        node --test
 assets/faces/NN.jpg     102 Lineup portraits, 288 px (~2 MB in all)
 assets/icons/           app icon: icon.svg (also the favicon) + PNGs (192, 512, maskable 512, Apple 180, 32)
@@ -129,6 +136,10 @@ export default {
   realLife: ['...'],         // optional: "In real life" facts on the brief and How to play
   preview() { return previewFrame(step, prompt, ...board); }, // optional: inert miniature of the game
   topScore: 12,              // optional: score worth 100 points (default 100, right for % games)
+  presets: { easy: { ... }, hard: { ... } }, // Easy / Hard as changes to the defaults (Standard);
+                             // shown as a Difficulty switch on the brief and in Settings
+  since: '2027-01-05',       // set it on any NEW game: first UTC day it can be drawn for the daily
+                             // case. Without it, adding a game reshuffles every past day's case.
   settings: [                // the Settings page is generated from this list
     { key, label, type: 'number', default, min, max, step },
     { key, label, type: 'toggle', default },
@@ -137,7 +148,9 @@ export default {
   async run(settings, host) {
     // settings: validated values keyed by `key` (read fresh at every start)
     // host: a DOM element the game owns while it runs
-    return { score: 0, metrics: {} };
+    return { score: 0, metrics: {}, review: [] };
+    // review (optional): one plain-data item per mistake, drawn under the result
+    // ("What you missed"); see js/lib/review.js for the item kinds. Not saved.
   },
 };
 ```
@@ -165,11 +178,11 @@ Rules:
    ```
 3. Give it a new two-letter `tag`, add `js/games/myGame.js` to `APP_FILES` in `sw.js` and change `VERSION`, so installed copies get it.
 
-That's all. The home card, How to play, the Settings section, the play flow, sharing and challenges, session logging, the Record page and export all pick it up automatically. It also joins the pool for daily cases, which reshuffles the daily picks from then on, so everyone comparing scores should run the same version.
+That's all. The home card, How to play, the Settings section, the play flow, sharing and challenges, session logging, the Record page and backups all pick it up automatically. Give it a `since` date (step 2's contract) so it joins the daily case from that day on without reshuffling earlier days; everyone comparing scores should still run the same version.
 
 ## Data
 
-Keys are prefixed `mindcase:v1:`: `settings:<gameId>`, `sessions` (capped at 1000, oldest dropped; each has `mode`: practice, daily or challenge, plus its `seed`), `profile` and `prefs`. **Record → Export JSON** downloads everything; **Delete all data** removes only keys with that prefix.
+Keys are prefixed `mindcase:v1:`: `settings:<gameId>`, `sessions` (capped at 1000, oldest dropped; each has `mode`: practice, daily or challenge, plus its `seed`, and for practice its `level`: easy, standard, hard or custom), `profile` and `prefs`. **Record → Backup and other devices** saves everything as a file, sends it through the phone's share sheet, or copies it as `MINDCASE1.` text; restoring on another device merges (adds runs, never deletes). **Delete all data** removes only keys with that prefix.
 
 ## Witness Statement
 
@@ -179,3 +192,14 @@ Every account is generated: random facts (place, time, clothing, marks, name, ve
 
 The portraits in `assets/faces/` are AI-generated by thispersondoesnotexist.com (StyleGAN): none of these people exist. They were picked by hand from about 600 downloads (adults, no hats or sunglasses, facing the camera), choosing for a wide range of ethnicities, since the generator itself mostly produces light-skinned faces. Each is tagged in `js/lib/photos.js` by gender, age band, skin tone and hair, which the *close* setting uses to choose look-alike decoys. The lineup shows them in black and white, mirrored and cropped closer, so players have to recognise the face rather than match the picture. Check the image licence before any commercial use. To add faces, drop more JPEGs in the folder and add a row to the table in `photos.js`.
 
+
+## Your average and reference ranges
+
+Results are only compared with runs played the same way: the same difficulty (Easy, Standard, Hard), or for Custom, exactly the same settings. Daily and challenge runs count as Standard. The brief shows your average (last 10 runs), best and last run at the difficulty you are about to play; the result page compares the new run with that average; the Record page lists the average per game.
+
+Where a published adult figure exists, a game gives `reference(settings)` → `{ low, high, text, source }`, shown as "Typical adult" on the brief and the result, and as a band on the trend chart:
+
+- Digit Span: 6–7 digits forward, 4–5 backward (adult norms for the Wechsler digit span test; Miller, 1956). Not shown for binary digits.
+- Grid Sequence: 5–6, from the Corsi block-tapping test, the closest published task (e.g. Kessels et al., 2000).
+
+Both come from tests run differently (spoken digits at one a second; nine scattered blocks with no repeats), so they are a rough guide. The other games have no published figures for their task, so they show none rather than an invented one.

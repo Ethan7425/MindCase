@@ -462,11 +462,6 @@ test('names: lists are unique and complete', () => {
   assert.equal(new Set(all).size, all.length, 'no name in both lists');
   assert.equal(new Set(party.SURNAMES.map(([n]) => n)).size, party.SURNAMES.length);
   assert.equal(new Set(party.JOBS).size, party.JOBS.length);
-  assert.equal(new Set(party.DETAILS.map(([, told]) => told)).size, party.DETAILS.length);
-  for (const [says, told] of party.DETAILS) {
-    assert.match(says, /[.!?]$/);
-    assert.doesNotMatch(told, /[.?]$/);
-  }
   assert.equal(party.withArticle('Architect'), 'an architect');
   assert.equal(party.withArticle('Vet'), 'a vet');
 });
@@ -543,4 +538,102 @@ test('names: the review compares names with jobs and notes strangers', () => {
   assert.match(gap, /^Jobs 75%, names 25%\. That is the usual gap/);
   assert.match(strangers, /twice/);
   assert.equal(party.reviewNotes(party.emptyTally()).length, 0);
+});
+
+import { createSmallTalk, FORMULAS } from '../js/games/smalltalk.js';
+
+test('small talk: many different lines, all well formed', () => {
+  const says = new Set();
+  for (let i = 0; i < 60000; i++) says.add(FORMULAS[i % FORMULAS.length].make().says);
+  assert.ok(says.size > 1400, `only ${says.size} different lines`);
+  for (const formula of FORMULAS) {
+    for (let i = 0; i < 40; i++) {
+      const line = formula.make();
+      assert.match(line.says, /^[A-Z].*[.!]$/, line.says);
+      assert.doesNotMatch(line.says, /\{|undefined/);
+      assert.match(line.told, /^[a-z][^.?]*$/, line.told);
+      assert.doesNotMatch(line.told, /\{|undefined|\bmy\b|\bI\b/, line.told);
+      assert.ok(line.keys.length);
+    }
+  }
+});
+
+test('small talk: an evening never repeats a line or a filler, and spreads topics', () => {
+  for (let i = 0; i < 100; i++) {
+    const talk = createSmallTalk();
+    const lines = [talk.party(8), talk.party(8), talk.party(8)].flat();
+    assert.equal(new Set(lines.map((l) => l.told)).size, lines.length, 'no line twice');
+    const keys = lines.flatMap((l) => l.keys);
+    assert.equal(new Set(keys).size, keys.length, 'no place, pet or hobby twice');
+  }
+  const first = createSmallTalk().party(8);
+  assert.equal(new Set(first.map((l) => l.topic)).size, 8, 'one topic per guest in a party');
+});
+
+test('names: an evening never brings back a face, name or job', () => {
+  for (let i = 0; i < 60; i++) {
+    const evening = party.createEvening();
+    const parties = [1, 2, 3].map(() => party.makeParty(6, 2, undefined, evening));
+    for (const p of parties) party.makeQuestions(p, { questions: 12, choices: 4 }); // face options draw look-alikes too
+    const guests = parties.flatMap((p) => p.guests);
+    for (const key of ['first', 'job']) assert.equal(new Set(guests.map((g) => g[key])).size, guests.length, key);
+    const faces = parties.flatMap((p) => [...p.guests, ...p.strangers].map((x) => x.photo.id));
+    assert.equal(new Set(faces).size, faces.length, 'faces');
+    assert.equal(new Set(parties.map((p) => p.event)).size, 3, 'party types');
+  }
+});
+
+import { LEVELS, presetSettings, currentLevel } from '../js/lib/presets.js';
+
+test('presets: every game has Easy and Hard, with real, valid, distinct settings', () => {
+  for (const game of games) {
+    assert.ok(game.presets?.easy && game.presets?.hard, `${game.id} has presets`);
+    const keys = new Set(game.settings.map((f) => f.key));
+    for (const level of ['easy', 'hard']) {
+      for (const [key, value] of Object.entries(game.presets[level])) {
+        assert.ok(keys.has(key), `${game.id}.${level}.${key} is a setting`);
+        const field = game.settings.find((f) => f.key === key);
+        assert.equal(coerceField(field, value), value, `${game.id}.${level}.${key} is in range`);
+      }
+    }
+    for (const l of LEVELS) assert.equal(currentLevel(game, presetSettings(game, l.id)), l.id, `${game.id} ${l.id} round-trips`);
+    assert.equal(currentLevel(game, defaultSettings(game)), 'standard');
+    const custom = { ...defaultSettings(game) };
+    const f = game.settings.find((x) => x.type === 'number');
+    custom[f.key] = f.default === f.min ? f.default + (f.step ?? 1) : f.min;
+    if (!LEVELS.some((l) => presetSettings(game, l.id)[f.key] === custom[f.key])) assert.equal(currentLevel(game, custom), 'custom');
+  }
+});
+
+import { summary, againstRange } from '../js/lib/history.js';
+import { conditionsOf, runLevel } from '../js/lib/presets.js';
+
+test('your average compares like with like', () => {
+  const ds = games.find((g) => g.id === 'digit-span');
+  const at = (i, score, extra) => ({ gameId: 'digit-span', at: i, score, mode: 'practice', settings: defaultSettings(ds), ...extra });
+  const hard = presetSettings(ds, 'hard');
+  const runs = [
+    at(1, 6), at(2, 7), at(3, 9, { settings: presetSettings(ds, 'easy') }), at(4, 5, { settings: hard }), // old run, no level stored
+    at(5, 8, { mode: 'daily', settings: defaultSettings(ds) }), at(6, 4, { level: 'hard', settings: hard }),
+  ];
+  assert.equal(runLevel(ds, runs[3]), 'hard', 'level read back from stored settings');
+  const std = (s) => conditionsOf(ds, s) === 'standard';
+  const m = summary(runs, 'digit-span', std);
+  assert.deepEqual([m.runs, m.average, m.best, m.last, m.delta], [3, 7, 8, 8, 1.5]);
+  const h = summary(runs, 'digit-span', (s) => conditionsOf(ds, s) === 'hard');
+  assert.deepEqual([h.runs, h.average, h.last, h.delta], [2, 4.5, 4, -1]);
+  assert.equal(summary(runs, 'plates'), null);
+  const custom = { ...defaultSettings(ds), msPerDigit: 900 };
+  assert.notEqual(conditionsOf(ds, at(7, 5, { settings: custom })), conditionsOf(ds, at(8, 5, { settings: { ...custom, msPerDigit: 950 } })), 'different custom settings never mix');
+});
+
+test('typical adult ranges exist only where there is published data', () => {
+  const withRef = games.filter((g) => g.reference?.(defaultSettings(g)));
+  assert.deepEqual(withRef.map((g) => g.id).sort(), ['digit-span', 'grid-sequence']);
+  const ds = games.find((g) => g.id === 'digit-span');
+  assert.equal(ds.reference({ ...defaultSettings(ds), backward: true }).high, 5);
+  assert.equal(ds.reference({ ...defaultSettings(ds), digitSet: '0-1' }), null, 'no norms for binary digits');
+  assert.equal(againstRange(8, { low: 6, high: 7 }), 'above');
+  assert.equal(againstRange(6, { low: 6, high: 7 }), 'within');
+  assert.equal(againstRange(5, { low: 6, high: 7 }), 'below');
 });

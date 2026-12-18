@@ -48,6 +48,20 @@ export default {
   ],
   scoreUnit: 'tiles',
   topScore: 12, // fills the share bar; most people land around 6
+  // Easy and Hard, as changes to the defaults (Standard). See lib/presets.js.
+  presets: {
+    easy: { gridSize: 3, flashMs: 800, gapMs: 400, showTaps: true, maxFailures: 3 },
+    hard: { gridSize: 5, flashMs: 450, gapMs: 200 },
+  },
+  // The closest published test is the Corsi block-tapping test: a rough guide.
+  reference() {
+    return {
+      low: 5,
+      high: 6,
+      text: 'On the Corsi block test, the closest published task, most adults reach 5 to 6.',
+      source: 'Corsi block-tapping norms (e.g. Kessels et al., 2000). Corsi uses 9 scattered blocks and never repeats one, so compare loosely.',
+    };
+  },
   settings: [
     { key: 'gridSize', label: 'Grid size (n×n)', type: 'number', default: 4, min: 3, max: 6, step: 1 },
     { key: 'startLength', label: 'Start length', type: 'number', default: 2, min: 1, max: 20, step: 1 },
@@ -95,6 +109,7 @@ export default {
         t.disabled = true;
       });
 
+    const review = [];
     while (!stairs.done) {
       const length = stairs.length;
       const sequence = makeSequence(length, tileCount);
@@ -106,7 +121,7 @@ export default {
       grid.classList.add('watching');
       await sleep(600);
       for (const idx of sequence) {
-        if (gone()) return result(stairs);
+        if (gone()) return result(stairs, review);
         tiles[idx].classList.add('lit');
         sfx('tile');
         await sleep(settings.flashMs);
@@ -114,7 +129,7 @@ export default {
         await sleep(settings.gapMs);
       }
       grid.classList.remove('watching');
-      if (gone()) return result(stairs);
+      if (gone()) return result(stairs, review);
 
       hud.say('Your turn', `Tap the ${length} tiles in the same order.`);
       const count = (done) => hud.level(`Tapped ${done} of ${length}`);
@@ -138,18 +153,21 @@ export default {
         tiles[taps[firstWrong]].classList.add('wrong');
       }
       stairs.record(correct);
+      if (!correct) {
+        review.push({ kind: 'grid', label: `${length} tiles`, note: `Tap ${firstWrong + 1} went wrong (red). The numbers are the right order.`, n, labels: [...orderLabels(sequence)], wrong: taps[firstWrong] });
+      }
       if (correct) hud.say('Correct', stairs.done ? 'That’s the longest run.' : `Next: ${stairs.length} tiles.`, 'ok');
       else hud.say('Missed', `Tap ${firstWrong + 1} went wrong (red). The numbers show the right order.`, 'bad');
       hud.misses(stairs.misses, settings.maxFailures);
       await sleep(correct ? FEEDBACK_MS : FEEDBACK_MS * 2);
-      if (gone()) return result(stairs);
+      if (gone()) return result(stairs, review);
     }
-    return result(stairs);
+    return result(stairs, review);
   },
 };
 
-function result(stairs) {
-  return { score: stairs.best, metrics: { trials: stairs.trials, misses: stairs.misses } };
+function result(stairs, review) {
+  return { score: stairs.best, metrics: { trials: stairs.trials, misses: stairs.misses }, review };
 }
 
 // Enable the tiles and resolve once `count` taps have been made. A tap only

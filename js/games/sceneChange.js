@@ -21,6 +21,25 @@ export const CHANGE_TYPES = ['added', 'removed', 'moved', 'recolored'];
 
 const randomColor = () => Math.floor(random() * COLOR_COUNT);
 
+export const COLOR_NAMES = ['red', 'blue', 'green', 'yellow', 'purple', 'white'];
+
+/** "row 2, column 3" for a cell on an n×n grid. */
+export const cellName = (cell, n) => `row ${Math.floor(cell / n) + 1}, column ${(cell % n) + 1}`;
+
+/**
+ * One change in words, from the scenes before and after:
+ * "A blue square appeared at row 2, column 3." Used by the mistake review.
+ */
+export function describeChange(change, before, after, n) {
+  const at = (scene, cell) => scene.find((o) => o.cell === cell);
+  const what = (o) => `${COLOR_NAMES[o.color]} ${o.shape}`;
+  const [a, b] = change.cells;
+  if (change.type === 'added') return `A ${what(at(after, a))} appeared at ${cellName(a, n)}.`;
+  if (change.type === 'removed') return `The ${what(at(before, a))} at ${cellName(a, n)} disappeared.`;
+  if (change.type === 'moved') return `The ${what(at(before, a))} moved from ${cellName(a, n)} to ${cellName(b, n)}.`;
+  return `The ${what(at(before, a))} at ${cellName(a, n)} turned ${COLOR_NAMES[at(after, a).color]}.`;
+}
+
 /** Largest object count that still leaves room for every change. */
 export function maxObjects(cellCount, changes) {
   return Math.max(1, cellCount - changes - 1);
@@ -118,6 +137,11 @@ export default {
     'Mark every changed cell and press Done. False alarms cost you.',
   ],
   scoreUnit: '%',
+  // Easy and Hard, as changes to the defaults (Standard). See lib/presets.js.
+  presets: {
+    easy: { gridSize: 4, objects: 5, changes: 1, displayMs: 6000, blankMs: 1000 },
+    hard: { gridSize: 6, objects: 14, changes: 3, displayMs: 3000, blankMs: 3000 },
+  },
   settings: [
     { key: 'rounds', label: 'Rounds', type: 'number', default: 5, min: 1, max: 20, step: 1 },
     { key: 'gridSize', label: 'Grid size (n×n)', type: 'number', default: 5, min: 3, max: 8, step: 1 },
@@ -177,13 +201,14 @@ export default {
 
     const gone = () => !host.isConnected;
     const roundScores = [];
+    const review = [];
     let totalHits = 0;
     let totalFalse = 0;
     const changeWord = settings.changes === 1 ? 'one change' : `${settings.changes} changes`;
 
     for (let round = 1; round <= settings.rounds; round++) {
       const before = generateScene(cellCount, objectCount);
-      const { scene: after, expected } = applyChanges(before, cellCount, settings.changes, types);
+      const { scene: after, changes, expected } = applyChanges(before, cellCount, settings.changes, types);
       hud.round(round, settings.rounds);
       legend.hidden = true;
 
@@ -215,11 +240,25 @@ export default {
       roundScores.push(r.score);
       totalHits += r.hits;
       totalFalse += r.falsePositives;
+      // Review: each change not fully caught, and any false alarms.
+      for (const change of changes) {
+        const caught = change.cells.filter((c) => marked.has(c)).length;
+        if (caught === change.cells.length) continue;
+        review.push({
+          label: `Round ${round}`,
+          prompt: describeChange(change, before, after, n),
+          note: change.type === 'moved' && caught ? 'You marked one end of the move; both cells count.' : null,
+        });
+      }
+      if (r.falsePositives) {
+        const cells = [...marked].filter((c) => !expected.has(c)).map((c) => cellName(c, n));
+        review.push({ label: `Round ${round}`, prompt: `Marked but unchanged: ${cells.join('; ')}.`, note: 'A false alarm cancels out a find.' });
+      }
 
       showFeedback(cells, marked, expected);
       legend.hidden = false;
       const alarms = r.falsePositives ? ` · ${r.falsePositives} false ${r.falsePositives === 1 ? 'alarm' : 'alarms'}` : '';
-      hud.say(`Caught ${r.hits} of ${expected.size}`, `Round score ${r.score}%${alarms}.`, r.score === 100 ? 'ok' : r.score === 0 ? 'bad' : null);
+      hud.say(`Caught ${r.hits} of ${expected.size}`, `Round score ${Math.round(r.score)}%${alarms}.`, r.score === 100 ? 'ok' : r.score === 0 ? 'bad' : null);
       await waitForNext(next, round < settings.rounds ? 'Next round' : 'See result');
       if (gone()) break;
     }
@@ -227,6 +266,7 @@ export default {
     return {
       score: meanScore(roundScores),
       metrics: { rounds: roundScores.length, hits: totalHits, falsePositives: totalFalse },
+      review,
     };
   },
 };

@@ -6,6 +6,8 @@
 // A session is saved only if the stage is still in the document when the
 // game's run() resolves; quitting or navigating away detaches it.
 
+import { reviewPanel } from '../lib/review.js';
+import { levelSwitch, presetSettings, currentLevel, LEVELS, conditionsOf, levelLabel } from '../lib/presets.js';
 import { el, svg, mount } from '../lib/ui.js';
 import { smiley } from '../lib/smiley.js';
 import { useSeed, newSeed } from '../lib/random.js';
@@ -16,8 +18,8 @@ import { formatScore, points, resultText, encodeChallenge, decodeChallenge, chal
 import { shareSheet } from '../lib/shareSheet.js';
 import { previewFigure, realLifeNotes } from '../lib/hud.js';
 import { sfx, toggleSound, soundLevel } from '../lib/sound.js';
-import { standing, ordinal, round1, trendLine } from '../lib/history.js';
-import { addSession, bestScore, getProfile, getSessions } from '../storage.js';
+import { standing, ordinal, round1, trendLine, summary, againstRange } from '../lib/history.js';
+import { addSession, getProfile, getSessions, setSettings, resetSettings } from '../storage.js';
 
 // ---- Entry points (one per route) -------------------------------------------
 
@@ -29,7 +31,7 @@ export function render(view, [gameId]) {
 
 export function renderDaily(view, [gameId]) {
   const day = dayKey();
-  const ids = dailyGameIds(day, games.map((g) => g.id));
+  const ids = dailyGameIds(day, games);
   const game = getGame(gameId);
   if (!game || !ids.includes(gameId)) return location.replace('#/');
   showBrief(view, game, {
@@ -73,14 +75,17 @@ function practiceMode(game) {
 const humanize = (key) => key.replace(/([A-Z])/g, ' $1').toLowerCase();
 
 // Small line under the game name while playing.
-const modeLine = (mode) =>
-  ({ practice: 'Practice', daily: mode.label?.replace(/^Daily Case/, 'Daily case'), challenge: mode.label })[mode.kind] ?? '';
+const levelName = (game, settings) => {
+  const id = currentLevel(game, settings);
+  return id === 'standard' ? '' : ` · ${LEVELS.find((l) => l.id === id)?.label ?? 'Custom'}`;
+};
+const modeLine = (mode, game) =>
+  ({ practice: `Practice${levelName(game, mode.settings)}`, daily: mode.label?.replace(/^Daily Case/, 'Daily case'), challenge: mode.label })[mode.kind] ?? '';
 const fileLabel = (text) => el('p', { class: 'file-label mono' }, text);
 
 function showBrief(view, game, mode) {
   document.body.classList.remove('playing');
   const settings = mode.settings;
-  const best = bestScore(game.id);
   const closedToday = mode.kind === 'daily' ? dailyResults(getSessions(), mode.day)[game.id] : null;
   const start = el('button', { class: 'btn', type: 'button', onclick: () => runGame(view, game, mode) }, 'Start');
 
@@ -121,6 +126,14 @@ function showBrief(view, game, mode) {
       el('p', { class: 'lede' }, game.description),
       note,
       game.instructions?.length ? el('ol', { class: 'procedure' }, game.instructions.map((line) => el('li', {}, line))) : null,
+      mode.kind === 'practice' && !closedToday
+        ? levelSwitch(game, settings, (level) => {
+            if (level === 'standard') resetSettings(game.id);
+            else setSettings(game.id, presetSettings(game, level));
+            showBrief(view, game, mode);
+            view.querySelector(`.level-btn[data-level="${level}"]`)?.focus({ preventScroll: true });
+          })
+        : null,
       el(
         'details',
         { class: 'current-settings' },
@@ -131,12 +144,44 @@ function showBrief(view, game, mode) {
         'div',
         { class: 'brief-foot' },
         actions,
-        el('p', { class: 'best-line' }, el('span', { class: 'label' }, 'Personal best'), el('span', { class: 'num' }, formatScore(game, best)))
+        recordStrip(game, settings, mode)
       ),
       realLifeNotes(game)
     )
   );
-  if (!closedToday) start.focus({ preventScroll: true }); // keep the title and back link in view
+  if (!closedToday && !view.contains(document.activeElement)) start.focus({ preventScroll: true }); // keep the title and back link in view
+}
+
+// The brief's "Your record": average, best and last run at the difficulty
+// you're about to play, and the typical adult range where there is one.
+function recordStrip(game, settings, mode) {
+  const probe = { mode: mode.kind, settings, level: mode.kind === 'practice' ? currentLevel(game, settings) : 'standard' };
+  const conditions = conditionsOf(game, probe);
+  const level = levelLabel(conditions.startsWith('custom') ? 'custom' : conditions);
+  const mine = summary(getSessions(), game.id, (s) => conditionsOf(game, s) === conditions);
+  const ref = game.reference?.(settings);
+  const unit = game.scoreUnit;
+  return el(
+    'div',
+    { class: 'record-strip' },
+    el('p', { class: 'label' }, `Your record · ${level}`),
+    mine
+      ? el(
+          'dl',
+          { class: 'record-stats' },
+          el('div', {}, el('dt', {}, 'Average'), el('dd', { class: 'num' }, formatScore(game, round1(mine.average))), el('dd', { class: 'note' }, `last ${mine.averageOf} ${mine.averageOf === 1 ? 'run' : 'runs'}`)),
+          el('div', {}, el('dt', {}, 'Best'), el('dd', { class: 'num' }, formatScore(game, mine.best)), el('dd', { class: 'note' }, `${mine.runs} ${mine.runs === 1 ? 'run' : 'runs'} in all`)),
+          el(
+            'div',
+            {},
+            el('dt', {}, 'Last run'),
+            el('dd', { class: 'num' }, formatScore(game, mine.last)),
+            el('dd', { class: `note ${mine.delta > 0 ? 'up' : mine.delta < 0 ? 'down' : ''}` }, trendLine(mine.delta, unit) ?? 'first run')
+          ),
+          ref ? el('div', { class: 'ref' }, el('dt', {}, 'Typical adult'), el('dd', { class: 'num' }, `${ref.low}–${ref.high}`), el('dd', { class: 'note' }, unit)) : null
+        )
+      : el('p', { class: 'record-empty' }, `No ${level} runs yet.${ref ? ` ${ref.text}` : ''}`)
+  );
 }
 
 // Readable value of a setting for the brief.
@@ -153,7 +198,7 @@ function showBadChallenge(view) {
       { class: 'panel brief' },
       fileLabel('Challenge'),
       el('h1', {}, 'That code doesn’t open anything.'),
-      el('p', { class: 'lede' }, 'Check it was copied whole, from the first letter to the name at the end. It looks like digit-span~kf12az~9~Sam.'),
+      el('p', { class: 'lede' }, 'Check it was copied whole, from the first letter to the name at the end. It looks like CC-1KQM-2XD-18-Sam.'),
       el('div', { class: 'actions' }, el('a', { class: 'btn', href: '#/' }, 'Back to cases'))
     )
   );
@@ -171,7 +216,7 @@ async function runGame(view, game, mode) {
     el(
       'header',
       { class: 'stage-bar' },
-      el('div', { class: 'stage-name' }, el('h1', { class: 'stage-title' }, game.name), el('p', { class: 'stage-mode' }, modeLine(mode))),
+      el('div', { class: 'stage-name' }, el('h1', { class: 'stage-title' }, game.name), el('p', { class: 'stage-mode' }, modeLine(mode, game))),
       el(
         'div',
         { class: 'stage-tools' },
@@ -203,7 +248,6 @@ async function runGame(view, game, mode) {
   document.body.classList.remove('playing');
 
   const previous = getSessions();
-  const previousBest = bestScore(game.id);
   const session = {
     gameId: game.id,
     at: Date.now(),
@@ -213,17 +257,25 @@ async function runGame(view, game, mode) {
     score: result.score,
     metrics: result.metrics ?? {},
   };
+  if (mode.kind === 'practice') session.level = currentLevel(game, settings); // easy | standard | hard | custom
   if (mode.kind === 'daily') session.day = mode.day;
   if (mode.kind === 'challenge') session.rival = mode.rival;
   const saved = addSession(session);
-  showResult(view, game, mode, session, previousBest, saved, standing(previous, game.id, session.score));
+  // Compare only with runs played the same way (same difficulty, or the same custom settings).
+  const conditions = conditionsOf(game, session);
+  const history = standing(previous, game.id, session.score, (s) => conditionsOf(game, s) === conditions);
+  history.level = conditions.startsWith('custom') ? 'custom' : conditions;
+  history.others = previous.filter((s) => s.gameId === game.id && conditionsOf(game, s) !== conditions).length;
+  history.reference = game.reference?.(settings) ?? null;
+  showResult(view, game, mode, session, saved, history, result.review);
 }
 
 // ---- Result -------------------------------------------------------------------
 
-function showResult(view, game, mode, session, previousBest, saved, history) {
+function showResult(view, game, mode, session, saved, history, review) {
   const { score } = session;
-  const isRecord = score > 0 && (previousBest === null || score > previousBest);
+  // A record against runs played the same way (an Easy run can't beat a Hard best).
+  const isRecord = score > 0 && (history.best === null || score > history.best);
   const facts = Object.entries(session.metrics).filter(([, v]) => typeof v === 'number');
   const name = (getProfile().name ?? '').trim();
 
@@ -251,6 +303,7 @@ function showResult(view, game, mode, session, previousBest, saved, history) {
       saved ? null : el('p', { class: 'warn' }, 'This session could not be saved (browser storage is full or disabled).'),
       mode.kind === 'daily' ? dailyNext(mode.day) : replayActions(view, game, mode)
     ),
+    reviewPanel(review),
     mode.kind === 'daily' ? null : singleShare(game, mode, session, name)
   );
   view.querySelector('.result .btn')?.focus({ preventScroll: true });
@@ -291,12 +344,22 @@ function countUp(node, to, ms) {
 // Rank among your runs of this file, the average of your recent runs, and a
 // small trend line with this run as the last point.
 function standingBlock(game, score, history) {
+  const level = levelLabel(history.level);
+  const reference = referenceLine(game, score, history.reference);
   if (history.runs === 1) {
+    const others = history.others;
     return el(
       'div',
       { class: 'standing first' },
-      el('p', { class: 'standing-title mono' }, 'Your record'),
-      el('p', { class: 'standing-note' }, 'First run on file. From the next one, each result is measured against your own history.')
+      el('p', { class: 'standing-title mono' }, `Your record · ${level}`),
+      el(
+        'p',
+        { class: 'standing-note' },
+        others
+          ? `First ${level} run on file. Your ${others} ${others === 1 ? 'run' : 'runs'} on other settings ${others === 1 ? 'is' : 'are'} not compared with it: different settings, different scores.`
+          : 'First run on file. From the next one, each result is measured against your own average.'
+      ),
+      reference
     );
   }
   const best = history.rank === 1;
@@ -304,7 +367,7 @@ function standingBlock(game, score, history) {
   return el(
     'div',
     { class: 'standing' },
-    el('p', { class: 'standing-title mono' }, `Your record · ${history.runs} runs`),
+    el('p', { class: 'standing-title mono' }, `Your record · ${level} · ${history.runs} runs`),
     el(
       'dl',
       { class: 'standing-stats' },
@@ -317,7 +380,7 @@ function standingBlock(game, score, history) {
       el(
         'div',
         {},
-        el('dt', {}, 'Average'),
+        el('dt', {}, 'Your average'),
         el(
           'dd',
           {},
@@ -332,15 +395,28 @@ function standingBlock(game, score, history) {
         el('dd', {}, el('span', { class: 'num' }, formatScore(game, Math.max(history.best, score))), el('span', { class: 'note' }, best && score > history.best ? 'just now' : 'on record'))
       )
     ),
-    trendChart(history.recent, Math.max(history.best, score))
+    trendChart(history.recent, Math.max(history.best, score), history.reference),
+    reference
   );
 }
 
-function trendChart(scores, best) {
+// A published adult range, where the game has one, and where this score sits.
+function referenceLine(game, score, ref) {
+  if (!ref) return null;
+  const where = { below: 'below that range', within: 'within that range', above: 'above that range' }[againstRange(score, ref)];
+  return el(
+    'div',
+    { class: 'reference' },
+    el('p', { class: 'reference-text' }, el('span', { class: 'reference-tag mono' }, 'Typical adult'), ` ${ref.text} This run: ${formatScore(game, score)}, ${where}.`),
+    el('p', { class: 'reference-source' }, ref.source)
+  );
+}
+
+function trendChart(scores, best, ref = null) {
   const W = 480;
   const H = 80;
   const pad = 8;
-  const top = Math.max(best, 1);
+  const top = Math.max(best, ref ? ref.high + 1 : 0, 1);
   const x = (i) => pad + (i * (W - pad * 2)) / Math.max(1, scores.length - 1);
   const y = (v) => H - pad - (v / top) * (H - pad * 2);
   const points = scores.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
@@ -351,12 +427,13 @@ function trendChart(scores, best) {
     svg(
       'svg',
       { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Your last ${scores.length} scores: ${scores.join(', ')}` },
+      ref ? svg('rect', { class: 'trend-ref', x: pad, width: W - pad * 2, y: y(ref.high), height: Math.max(2, y(ref.low) - y(ref.high)) }) : null,
       svg('line', { class: 'trend-best', x1: pad, x2: W - pad, y1: y(best), y2: y(best) }),
       svg('polygon', { class: 'trend-area', points: `${x(0)},${H - pad} ${points.join(' ')} ${x(last)},${H - pad}` }),
       svg('polyline', { class: 'trend-line', points: points.join(' '), pathLength: 1 }),
       scores.map((v, i) => svg('circle', { class: i === last ? 'trend-now' : 'trend-dot', cx: x(i), cy: y(v), r: i === last ? 4.5 : 2.2 }))
     ),
-    el('figcaption', { class: 'mono' }, `Last ${scores.length} runs · dashed line: your best`)
+    el('figcaption', { class: 'mono' }, `Last ${scores.length} runs · dashed line: your best${ref ? ' · band: typical adult' : ''}`)
   );
 }
 
@@ -404,7 +481,7 @@ function versus(game, score, name, rival) {
 
 // After a daily file: what's left today, or the way to today's report.
 function dailyNext(day) {
-  const ids = dailyGameIds(day, games.map((g) => g.id));
+  const ids = dailyGameIds(day, games);
   const done = dailyResults(getSessions(), day);
   const nextId = ids.find((id) => !(id in done));
   const next = nextId && getGame(nextId);
@@ -461,7 +538,14 @@ function singleShare(game, mode, session, name) {
     );
   }
   if (!standard) {
-    sheet.append(el('p', { class: 'hint' }, 'Your settings are customised, so friends can see this result but can’t replay it. Challenges use the standard settings.'));
+    const level = LEVELS.find((l) => l.id === currentLevel(game, session.settings));
+    sheet.append(
+      el(
+        'p',
+        { class: 'hint' },
+        `This run was on ${level ? level.label : 'custom'} settings, so friends can see the result but can’t replay it. Challenges use Standard, the same for everyone.`
+      )
+    );
   }
   return el('div', { class: 'panel share-panel' }, sheet);
 }

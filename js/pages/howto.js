@@ -83,7 +83,11 @@ export function render(view) {
               {},
               el(
                 'button',
-                { type: 'button', class: 'index-link', onclick: () => document.getElementById(`topic-${s.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) },
+                { type: 'button', class: 'index-link', onclick: () =>
+                    document
+                      .getElementById(`topic-${s.id}`)
+                      ?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }),
+                },
                 s.label ? el('span', { class: 'mono' }, s.label) : null,
                 s.title
               )

@@ -31,6 +31,19 @@ export default {
   ],
   scoreUnit: 'digits',
   topScore: 12, // fills the share bar; most people land around 7
+  // Easy and Hard, as changes to the defaults (Standard). See lib/presets.js.
+  presets: {
+    easy: { msPerDigit: 1100, maxFailures: 3 },
+    hard: { startLength: 4, msPerDigit: 550, maxFailures: 1 },
+  },
+  // Published adult figures, where they apply (see README › Reference ranges).
+  // Measured with spoken digits at one a second, so a rough guide here.
+  reference(settings) {
+    if (settings.digitSet !== '0-9') return null; // no norms for binary digits
+    return settings.backward
+      ? { low: 4, high: 5, text: 'Most adults recall 4 to 5 digits backwards.', source: 'Adult norms for the Wechsler digit span test, where digits are spoken one a second.' }
+      : { low: 6, high: 7, text: 'Most adults recall 6 to 7 digits in order.', source: 'Adult norms for the Wechsler digit span test, where digits are spoken one a second; Miller (1956).' };
+  },
   settings: [
     { key: 'startLength', label: 'Start length', type: 'number', default: 3, min: 1, max: 20, step: 1 },
     { key: 'maxLength', label: 'Max length', type: 'number', default: 12, min: 2, max: 40, step: 1 },
@@ -86,6 +99,7 @@ export default {
     mount(host, el('div', { class: 'game digit-span' }, hud.node, el('div', { class: 'board digit-board' }, display, position, form)));
 
     const gone = () => !host.isConnected; // player quit or navigated away
+    const review = [];
 
     while (!stairs.done) {
       const length = stairs.length;
@@ -100,7 +114,7 @@ export default {
       display.textContent = '';
       await sleep(600);
       for (const [i, d] of sequence.entries()) {
-        if (gone()) return result(stairs);
+        if (gone()) return result(stairs, review);
         display.textContent = d;
         sfx('strike');
         position.textContent = `${i + 1} / ${length}`;
@@ -109,7 +123,7 @@ export default {
         await sleep(GAP_MS);
       }
       position.textContent = '';
-      if (gone()) return result(stairs);
+      if (gone()) return result(stairs, review);
 
       const expected = settings.backward ? sequence.slice().reverse().join('') : sequence.join('');
       hud.say('Your turn', settings.backward ? `Type the ${length} digits in reverse order.` : `Type the ${length} digits in order.`);
@@ -118,6 +132,9 @@ export default {
       const answer = (await askForAnswer(form, input)).replace(/\D/g, '');
       const correct = answer === expected;
       stairs.record(correct);
+      if (!correct) {
+        review.push({ kind: 'digits', label: `${length} digits${settings.backward ? ', typed backwards' : ''}`, yours: answer, answer: expected });
+      }
 
       // Show the right answer, digit by digit, marked against what was typed.
       form.hidden = true;
@@ -128,14 +145,14 @@ export default {
       else hud.say('Missed', `You typed ${answer || 'nothing'}.`, 'bad');
       hud.misses(stairs.misses, settings.maxFailures);
       await sleep(correct ? FEEDBACK_MS : FEEDBACK_MS * 1.8);
-      if (gone()) return result(stairs);
+      if (gone()) return result(stairs, review);
     }
-    return result(stairs);
+    return result(stairs, review);
   },
 };
 
-function result(stairs) {
-  return { score: stairs.best, metrics: { trials: stairs.trials, misses: stairs.misses } };
+function result(stairs, review) {
+  return { score: stairs.best, metrics: { trials: stairs.trials, misses: stairs.misses }, review };
 }
 
 // Show the form, focus the input, and resolve with the typed text on submit
