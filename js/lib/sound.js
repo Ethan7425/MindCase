@@ -224,6 +224,16 @@ const CUES = {
     noise(t, { filter: 'highpass', freq: 4000, gain: 0.08, decay: 0.01 });
   },
 
+  // Two glasses touching across a room: a bright clink, a short ring.
+  clink(t) {
+    const f = 2350 * vary(0.04);
+    [[1, 0.07, 0.45], [2.32, 0.03, 0.3], [4.1, 0.012, 0.18]].forEach(([ratio, gain, decay]) => {
+      tone(t, { freq: f * ratio, gain, attack: 0.001, decay });
+      tone(t + 0.085, { freq: f * 1.06 * ratio, gain: gain * 0.6, attack: 0.001, decay: decay * 0.8 });
+    });
+    noise(t, { filter: 'highpass', freq: 5000, gain: 0.05, decay: 0.008 });
+  },
+
   // A car going past, left to right: engine and tyres, louder and brighter
   // as it's closest, pitch dropping as it passes (Doppler).
   car(t, { ms = 2600 } = {}) {

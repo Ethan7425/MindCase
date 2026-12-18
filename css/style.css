@@ -2854,6 +2854,367 @@ tbody th {
   }
 }
 
+/* -------------------------------------------------------- Names & Faces --- */
+
+.names-board {
+  gap: 1rem;
+}
+/* The invitation: which party this is. */
+.event-card {
+  margin: clamp(1.5rem, 8dvh, 3.5rem) auto;
+  padding: 1.6rem 2.4rem 1.8rem;
+  text-align: center;
+  color: var(--paper-ink);
+  background:
+    linear-gradient(var(--paper-light), var(--paper-light)) padding-box,
+    linear-gradient(135deg, #b08a3e, #e6cf8d 45%, #9c7731) border-box;
+  border: 3px double transparent;
+  border-radius: 4px;
+  box-shadow: var(--folder-shadow);
+  transform: rotate(-1.2deg);
+  animation: invite-in 0.5s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.event-kicker {
+  margin: 0 0 0.4rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--paper-muted);
+}
+.event-card h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 6vw, 2.3rem);
+  font-style: italic;
+  font-weight: 400;
+}
+@keyframes invite-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) rotate(2deg) scale(0.96);
+  }
+}
+
+/* An introduction: a snapshot, a name sticker, and what they said. */
+.intro-card {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: clamp(1rem, 3.5vw, 1.75rem);
+  width: 100%;
+  max-width: 640px;
+  animation: guest-in 0.4s ease-out;
+}
+@keyframes guest-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+.intro-photo {
+  padding: 8px 8px 26px;
+  background: #f4efe4;
+  border-radius: 2px;
+  box-shadow: 0 14px 26px -14px rgb(0 0 0 / 0.75);
+  transform: rotate(-2deg);
+}
+.intro-photo .photo {
+  border-radius: 1px;
+}
+.intro-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.85rem;
+  min-width: 0;
+}
+.name-sticker {
+  min-width: 12rem;
+  max-width: 100%;
+  overflow: hidden;
+  background: #fbfaf6;
+  border-radius: 10px;
+  box-shadow: 0 6px 14px -8px rgb(0 0 0 / 0.6);
+  transform: rotate(1.5deg);
+}
+.sticker-band {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  padding: 0.35rem 1rem 0.3rem;
+  line-height: 1.05;
+  color: #fff;
+  background: var(--card-red);
+}
+.sticker-band b {
+  font-family: system-ui, sans-serif;
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.sticker-band span {
+  font-family: system-ui, sans-serif;
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.sticker-name {
+  margin: 0;
+  padding: 0.45rem 1rem 0.6rem;
+  font-family: 'Marker Felt', 'Bradley Hand', 'Segoe Print', 'Comic Sans MS', cursive;
+  font-size: clamp(1.7rem, 7vw, 2.3rem);
+  line-height: 1.1;
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: #1c2a4a;
+}
+.name-hook {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin: 0;
+  font: italic 0.95rem var(--font-body);
+  color: var(--muted);
+}
+.name-hook b {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--ink);
+}
+.intro-quote {
+  position: relative;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  font-family: var(--font-body);
+  font-size: 1.05rem;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--panel-raised);
+  border: 1px solid var(--rule-strong);
+  border-radius: 12px 12px 12px 3px;
+}
+.intro-quote strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Later in the evening: the same faces, mirrored, closer, in warmer light. */
+.later-face {
+  display: block;
+  overflow: hidden;
+  background: var(--tile);
+  border-radius: 6px;
+}
+.later-face .photo {
+  filter: sepia(0.35) saturate(1.15) brightness(0.93) contrast(1.05);
+  transform: scaleX(-1) scale(1.18);
+  transform-origin: 50% 44%;
+}
+.later-figure {
+  width: clamp(130px, 34vw, 170px);
+  margin: 0 auto 1rem;
+  padding: 6px;
+  background: var(--panel-raised);
+  border: 1px solid var(--rule-strong);
+  border-radius: 10px;
+  animation: guest-in 0.3s ease-out;
+}
+.name-options h2,
+.face-options h2 {
+  margin-bottom: 0.75rem;
+}
+.name-options .options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 560px;
+  margin: 0 auto;
+}
+.name-options .option {
+  min-height: 3rem;
+}
+/* "We haven't met" sits apart: a different kind of answer. */
+.name-options .option:last-child {
+  grid-column: 1 / -1;
+  justify-content: center;
+  font-style: italic;
+  border-style: dashed;
+}
+.face-options .options {
+  grid-template-columns: repeat(auto-fit, minmax(0, 150px));
+  justify-content: center;
+}
+.face-options .option {
+  position: relative;
+  flex-direction: column;
+  padding: 6px;
+}
+.face-options .option-key {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1;
+  background: var(--panel-raised);
+}
+.face-options .option-text {
+  width: 100%;
+}
+@media (max-width: 560px) {
+  .intro-card {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+  .intro-photo {
+    width: min(62vw, 230px);
+  }
+  .intro-body {
+    align-items: center;
+    text-align: center;
+  }
+  .intro-quote {
+    border-radius: 12px;
+  }
+  .face-options .options {
+    grid-template-columns: repeat(2, minmax(0, 150px));
+  }
+  .name-options .option {
+    gap: 0.6rem;
+    padding: 0.6rem 0.75rem;
+  }
+}
+
+/* Who was there. */
+.guest-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 0.75rem;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.guest {
+  position: relative;
+  padding: 6px 6px 0.55rem;
+  text-align: center;
+  background: var(--panel-raised);
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+}
+.guest .photo {
+  border-radius: 4px;
+}
+.guest.missed {
+  border-color: var(--bad);
+  box-shadow: inset 0 0 0 1px var(--bad);
+}
+.guest.missed .verdict-tag {
+  background: var(--bad);
+}
+.guest-name {
+  margin: 0.4rem 0 0;
+  font-family: 'Marker Felt', 'Bradley Hand', 'Segoe Print', 'Comic Sans MS', cursive;
+  font-size: 1.15rem;
+  line-height: 1.15;
+}
+.guest-job {
+  margin: 0.1rem 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+/* The evening in review. */
+.names-review {
+  width: 100%;
+  max-width: 600px;
+}
+.review-rows {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+.review-rows li {
+  display: grid;
+  grid-template-columns: minmax(7rem, auto) 1fr auto;
+  align-items: center;
+  gap: 0.9rem;
+}
+.review-label {
+  font-family: var(--font-type);
+  font-size: 0.8rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.review-bar {
+  height: 0.6rem;
+  overflow: hidden;
+  background: var(--tile);
+  border-radius: 999px;
+}
+.review-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform: scaleX(var(--fill));
+  transform-origin: left;
+  animation: bar-in 0.7s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+@keyframes bar-in {
+  from {
+    transform: scaleX(0);
+  }
+}
+.review-num {
+  font-size: 0.95rem;
+}
+.review-note {
+  margin: 0 0 0.8rem;
+  font-size: 1rem;
+  line-height: 1.55;
+  color: var(--ink);
+}
+.review-note + .review-note {
+  color: var(--muted);
+}
+
+/* Miniature on the rules pages. */
+.preview .intro-card {
+  grid-template-columns: 0.8fr 1.2fr;
+  gap: 0.6rem;
+}
+.preview .intro-photo {
+  width: auto;
+  padding: 4px 4px 12px;
+}
+.preview .intro-body {
+  align-items: flex-start;
+  gap: 0.4rem;
+  text-align: left;
+}
+.preview .name-sticker {
+  min-width: 0;
+}
+.preview .sticker-band b {
+  font-size: 0.6rem;
+}
+.preview .sticker-band span {
+  font-size: 0.42rem;
+}
+.preview .sticker-name {
+  padding: 0.2rem 0.6rem 0.3rem;
+  font-size: 1.05rem;
+}
+.preview .name-hook {
+  font-size: 0.62rem;
+}
+.preview .intro-quote {
+  padding: 0.35rem 0.5rem;
+  font-size: 0.66rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

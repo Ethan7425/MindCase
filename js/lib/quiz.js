@@ -1,6 +1,8 @@
-// Multiple-choice questions, shared by the recall games (Witness, Plates).
-// Options are plain values; `render` turns one into what the button shows
-// (text by default). Number keys 1–9 pick an option.
+// Multiple-choice questions, shared by the recall games (Witness, Plates,
+// Names & Faces). Options are plain values; `render` turns one into what the
+// button shows (text by default). Number keys 1–9 pick an option.
+// Optional: q.figure (a node shown under the question, e.g. a face) and
+// q.layout (an extra class on the question, for game-specific layouts).
 
 import { el, mount } from './ui.js';
 
@@ -15,7 +17,7 @@ export function askQuestion(board, q, render = (option) => option) {
         el('span', { class: 'option-text' }, render(option))
       )
     );
-    mount(board, el('div', { class: 'question' }, el('h2', {}, q.prompt), el('div', { class: 'options' }, buttons)));
+    mount(board, el('div', { class: q.layout ? `question ${q.layout}` : 'question' }, el('h2', {}, q.prompt), q.figure ?? null, el('div', { class: 'options' }, buttons)));
     buttons[0].focus({ preventScroll: true });
 
     const onKey = (e) => {

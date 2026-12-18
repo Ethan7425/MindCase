@@ -11,6 +11,7 @@ Seven short training games for memory, attention and observation, dressed as cas
 | 005 | Witness Statement | Recall: read a statement, interview, police report, text thread or dossier, answer close multiple choice | % correct |
 | 006 | Lineup | Faces: memorise photographed suspects, pick them out of a black-and-white lineup | % caught |
 | 007 | Plates | Observation: a stakeout; cars drive past, then questions tie plates to cars and to the order they passed | % correct |
+| 008 | Names & Faces | Faces: a party; guests introduce themselves (name, job, one detail), then come back mirrored, mixed with look-alike strangers; ends with names set against jobs | % correct |
 
 ## How it's organised
 
@@ -53,7 +54,7 @@ The service worker is switched off on `localhost`, so local testing with `start.
 
 ## Tests
 
-Pure-logic tests (staircase, settings clamping, scene changes, card counting, witness accounts in every format, photo lineups, plates and stakeout questions, your record against past runs, scoring, the game contract, seeded randomness, the daily case and streaks, share text and challenge codes) and the offline file list and manifest use Node's built-in test runner, with no packages to install. Node 22 or newer:
+Pure-logic tests (staircase, settings clamping, scene changes, card counting, witness accounts in every format, photo lineups, plates and stakeout questions, parties and their questions, your record against past runs, scoring, the game contract, seeded randomness, the daily case and streaks, share text and challenge codes) and the offline file list and manifest use Node's built-in test runner, with no packages to install. Node 22 or newer:
 
 ```sh
 node --test tests/*.test.mjs
@@ -81,13 +82,14 @@ js/lib/prefs.js         app-wide preferences (theme, sound); keeps the phone's t
 js/lib/settings.js      currentSettings(game), defaultSettings(game), validation/clamping
 js/lib/staircase.js     createStaircase(): adaptive length tracker
 js/lib/marks.js         scoreMarks(), meanScore(): scoring for "mark what applies" rounds
-js/lib/quiz.js          askQuestion(): multiple choice with number keys (Witness, Plates)
+js/lib/quiz.js          askQuestion(): multiple choice with number keys (Witness, Plates, Names & Faces);
+                        optional q.figure (shown above the answers) and q.layout (extra class)
 js/lib/history.js       standing(): how a score compares with your past runs (pure)
 js/lib/sound.js         synthesised sound effects (Web Audio), sfx(name), click sounds
 js/lib/countdown.js     the ticking clock to the next daily case
 js/lib/pwa.js           registers sw.js, the update note, the Install panel on Settings
 js/lib/qr.js            QR code encoder (pure) for challenge links on screen and in the share picture
-js/lib/photos.js        the Lineup photo catalogue (tags per face) and look-alike lineup picking (pure)
+js/lib/photos.js        the photo catalogue for Lineup and Names & Faces (tags per face) and look-alike lineup picking (pure)
 js/lib/smiley.js        the painted red smiley
 js/games/index.js       registry of games, caseNumber()
 js/games/digitSpan.js
@@ -97,6 +99,7 @@ js/games/cardCount.js   pure card/count logic (exported) + the game
 js/games/witness.js     pure account generation in 5 formats + questions (exported) + the game
 js/games/lineup.js
 js/games/plates.js      pure plate/car/question generation (exported) + the game
+js/games/names.js       name/job/detail lists, party and question generation, review notes (exported) + the game
 js/pages/home.js        today's case, challenge-code box, all case files
 js/pages/daily.js       today's report: points, streak, share
 js/pages/play.js        brief → game → result for practice, daily and challenge runs; session saving

@@ -9,8 +9,9 @@ import cardCount from './cardCount.js';
 import witness from './witness.js';
 import lineup from './lineup.js';
 import plates from './plates.js';
+import names from './names.js';
 
-export const games = [digitSpan, gridSequence, sceneChange, cardCount, witness, lineup, plates];
+export const games = [digitSpan, gridSequence, sceneChange, cardCount, witness, lineup, plates, names];
 
 export const getGame = (id) => games.find((g) => g.id === id) ?? null;
 

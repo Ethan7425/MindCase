@@ -446,3 +446,101 @@ test('ordinals and trend lines read naturally', () => {
   assert.equal(trendLine(1, 'tiles'), '1 tile above your average');
   assert.equal(trendLine(0.01, 'cards'), 'Right on your average');
 });
+
+// ---- Names & Faces ----
+
+import * as party from '../js/games/names.js';
+
+test('names: lists are unique and complete', () => {
+  for (const g of ['f', 'm']) {
+    const names = party.FIRST_NAMES[g].map(([n]) => n);
+    assert.equal(new Set(names).size, names.length, `${g} names unique`);
+    assert.ok(names.length >= 16, 'enough names for 8 guests plus decoys');
+    for (const [, meaning] of party.FIRST_NAMES[g]) assert.ok(meaning.length > 2);
+  }
+  const all = [...party.FIRST_NAMES.f, ...party.FIRST_NAMES.m].map(([n]) => n);
+  assert.equal(new Set(all).size, all.length, 'no name in both lists');
+  assert.equal(new Set(party.SURNAMES.map(([n]) => n)).size, party.SURNAMES.length);
+  assert.equal(new Set(party.JOBS).size, party.JOBS.length);
+  assert.equal(new Set(party.DETAILS.map(([, told]) => told)).size, party.DETAILS.length);
+  for (const [says, told] of party.DETAILS) {
+    assert.match(says, /[.!?]$/);
+    assert.doesNotMatch(told, /[.?]$/);
+  }
+  assert.equal(party.withArticle('Architect'), 'an architect');
+  assert.equal(party.withArticle('Vet'), 'a vet');
+});
+
+test('names: a party has distinct faces, names, jobs and details; strangers are look-alikes', () => {
+  for (let i = 0; i < 200; i++) {
+    const count = 2 + (i % 7);
+    const p = party.makeParty(count, i % 4);
+    assert.equal(p.guests.length, count);
+    for (const key of ['first', 'last', 'job', 'told']) assert.equal(new Set(p.guests.map((g) => g[key])).size, count, key);
+    assert.equal(new Set(p.guests.map((g) => g.photo.id)).size, count);
+    for (const g of p.guests) {
+      const list = party.FIRST_NAMES[g.photo.gender].map(([n]) => n);
+      assert.ok(list.includes(g.first), 'name matches the face’s gender');
+    }
+    assert.equal(p.strangers.length, Math.min(i % 4, count));
+    const ids = new Set(p.guests.map((g) => g.photo.id));
+    for (const s of p.strangers) {
+      assert.ok(!ids.has(s.photo.id), 'a stranger is not a guest');
+      assert.equal(s.photo.gender, s.like.photo.gender);
+      ids.add(s.photo.id);
+    }
+    assert.equal(ids.size, count + p.strangers.length, 'strangers are all different');
+  }
+});
+
+test('names: every question has one right answer among distinct options', () => {
+  for (let i = 0; i < 300; i++) {
+    const full = i % 2 === 0;
+    const choices = 2 + (i % 5);
+    const p = party.makeParty(2 + (i % 7), i % 4);
+    const qs = party.makeQuestions(p, { questions: 2 + (i % 15), choices, full });
+    const guestIds = new Set(p.guests.map((g) => g.photo.id));
+    for (const q of qs) {
+      assert.equal(new Set(q.options).size, q.options.length, `${q.kind}: options distinct`);
+      assert.equal(q.options.filter((o) => o === q.answer).length, 1, `${q.kind}: one right answer`);
+      if (q.kind === 'name' || q.kind === 'stranger') {
+        assert.equal(q.options.at(-1), party.NOT_MET, 'We haven’t met comes last');
+        assert.equal(q.options.length, choices + 1, 'guests and strangers get the same number of names');
+      } else {
+        assert.ok(q.options.length <= choices);
+      }
+      if (q.kind === 'stranger') {
+        assert.equal(q.answer, party.NOT_MET);
+        assert.ok(!guestIds.has(q.photo.id));
+        assert.ok(q.options.includes(party.displayName(p.strangers.find((s) => s.photo === q.photo).like, full)), 'the look-alike’s name is offered');
+      }
+      if (q.kind === 'name') assert.ok(q.options.every((o) => o === party.NOT_MET || o.split(' ').length === (full ? 2 : 1)));
+      if (q.kind === 'detail') assert.ok(q.options.every((id) => guestIds.has(id)), 'only guests said anything');
+    }
+  }
+});
+
+test('names: questions cover guests evenly and never give the same link away twice', () => {
+  for (let i = 0; i < 200; i++) {
+    const p = party.makeParty(4, 1);
+    const qs = party.makeQuestions(p, { questions: 8, choices: 4 });
+    assert.equal(qs.length, 8);
+    assert.equal(qs.filter((q) => q.kind === 'stranger').length, 1);
+    const byGuest = new Map();
+    for (const q of qs.filter((x) => x.guest)) byGuest.set(q.guest, [...(byGuest.get(q.guest) ?? []), q.cat]);
+    assert.equal(byGuest.size, 4, 'every guest is asked about');
+    for (const cats of byGuest.values()) assert.equal(new Set(cats).size, cats.length, 'one question per kind of fact per guest');
+    assert.ok(qs.some((q) => q.cat === 'names') && qs.some((q) => q.cat === 'jobs'), 'names and jobs both asked');
+  }
+});
+
+test('names: the review compares names with jobs and notes strangers', () => {
+  const t = party.emptyTally();
+  t.names = { right: 1, asked: 4 };
+  t.jobs = { right: 3, asked: 4 };
+  t.strangers = { right: 0, asked: 2 };
+  const [gap, strangers] = party.reviewNotes(t);
+  assert.match(gap, /^Jobs 75%, names 25%\. That is the usual gap/);
+  assert.match(strangers, /twice/);
+  assert.equal(party.reviewNotes(party.emptyTally()).length, 0);
+});

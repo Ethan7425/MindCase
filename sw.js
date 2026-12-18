@@ -9,7 +9,7 @@
 // deletes the old cache; open pages show a "reload" note. If you add, rename
 // or remove a file, update APP_FILES too (tests/pwa.test.mjs checks it).
 
-const VERSION = '2026-12-17.2';
+const VERSION = '2026-12-18.1';
 const CACHE = `mindcase-${VERSION}`;
 
 const APP_FILES = [
@@ -25,6 +25,7 @@ const APP_FILES = [
   'js/games/index.js',
   'js/games/lineup.js',
   'js/games/plates.js',
+  'js/games/names.js',
   'js/games/sceneChange.js',
   'js/games/witness.js',
   'js/lib/countdown.js',
